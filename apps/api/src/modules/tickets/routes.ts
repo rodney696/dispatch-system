@@ -46,11 +46,12 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const result=await pool.query(`SELECT t.*,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.dispatcher_comment AS "dispatcherComment",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.created_at AS "createdAt",t.updated_at AS "updatedAt" FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.id=$1`,[p.data.id]);
   if(!result.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   const ticket=result.rows[0];if(a.role==="employee"&&ticket.assignedTo!==a.id&&ticket.status!=="new"){const pending=await pool.query("SELECT 1 FROM ticket_transfer_requests WHERE ticket_id=$1 AND to_user_id=$2 AND status='pending'",[p.data.id,a.id]);if(!pending.rowCount)return reply.code(403).send({error:"forbidden"});}
-  const [comments,events]=await Promise.all([
+  const [comments,events,attachments]=await Promise.all([
    pool.query(`SELECT c.id,c.body,c.is_internal AS "isInternal",c.created_at AS "createdAt",u.first_name||' '||u.last_name AS "authorName" FROM ticket_comments c JOIN users u ON u.id=c.author_id WHERE c.ticket_id=$1 AND ($2::boolean=true OR c.is_internal=false) ORDER BY c.created_at`,[p.data.id,a.role!=="employee"]),
-   pool.query(`SELECT h.id,h.action,h.from_status AS "fromStatus",h.to_status AS "toStatus",h.details,h.created_at AS "createdAt",coalesce(u.first_name||' '||u.last_name,'Система') AS "actorName" FROM ticket_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.ticket_id=$1 ORDER BY h.created_at`,[p.data.id])
+   pool.query(`SELECT h.id,h.action,h.from_status AS "fromStatus",h.to_status AS "toStatus",h.details,h.created_at AS "createdAt",coalesce(u.first_name||' '||u.last_name,'Система') AS "actorName" FROM ticket_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.ticket_id=$1 ORDER BY h.created_at`,[p.data.id]),
+   pool.query(`SELECT id,file_name AS "fileName",mime_type AS "mimeType",file_size AS "fileSize",created_at AS "createdAt" FROM ticket_attachments WHERE ticket_id=$1 ORDER BY created_at`,[p.data.id])
   ]);
-  return {ticket,comments:comments.rows,history:events.rows};
+  return {ticket,comments:comments.rows,history:events.rows,attachments:attachments.rows};
  });
  app.post("/api/tickets/:id/claim",{preHandler:requireRoles("employee")},async(req,reply)=>{
   const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});const a=actor(req);
@@ -135,4 +136,40 @@ export async function registerTicketRoutes(app:FastifyInstance){
  });
  app.get("/api/notifications",signedIn,async(req)=>{const a=actor(req);const r=await pool.query("SELECT id,ticket_id AS \"ticketId\",kind,title,body,read_at AS \"readAt\",created_at AS \"createdAt\" FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50",[a.id]);return {notifications:r.rows};});
  app.post("/api/notifications/:id/read",signedIn,async(req,reply)=>{const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});const r=await pool.query("UPDATE notifications SET read_at=now() WHERE id=$1 AND user_id=$2 RETURNING id",[p.data.id,actor(req).id]);if(!r.rowCount)return reply.code(404).send({error:"notification_not_found"});return {ok:true};});
+ const attachmentBody=z.object({
+  fileName:z.string().trim().min(1).max(160),
+  mimeType:z.enum(["image/jpeg","image/png","image/webp","application/pdf"]),
+  dataBase64:z.string().min(1).max(1_500_000)
+ });
+ app.post("/api/tickets/:id/attachments",signedIn,async(req,reply)=>{
+  const p=id.safeParse(req.params),b=attachmentBody.safeParse(req.body);
+  if(!p.success||!b.success)return reply.code(400).send({error:"invalid_attachment"});
+  const a=actor(req);
+  const ticket=await pool.query("SELECT status,assigned_to FROM tickets WHERE id=$1",[p.data.id]);
+  if(!ticket.rowCount)return reply.code(404).send({error:"ticket_not_found"});
+  if(a.role==="employee"&&ticket.rows[0].assigned_to!==a.id)return reply.code(403).send({error:"forbidden"});
+  const encoded=b.data.dataBase64.replace(/\\s/g,"");
+  if(!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return reply.code(400).send({error:"invalid_attachment"});
+  const data=Buffer.from(encoded,"base64");
+  if(data.length===0||data.length>1_048_576||data.toString("base64").replace(/=+$/,"")!==encoded.replace(/=+$/,""))return reply.code(400).send({error:"attachment_too_large_or_invalid"});
+  const fileName=b.data.fileName.replace(/[\\u0000-\\u001f\\u007f/\\\\"]/g,"_").slice(0,160);
+  const saved=await pool.query(`INSERT INTO ticket_attachments(ticket_id,uploaded_by,file_name,mime_type,file_size,file_data) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,file_name AS "fileName",mime_type AS "mimeType",file_size AS "fileSize",created_at AS "createdAt"`,[p.data.id,a.id,fileName,b.data.mimeType,data.length,data]);
+  await history(p.data.id,a.id,"attachment_added",null,null,{fileName,fileSize:data.length});
+  return reply.code(201).send({attachment:saved.rows[0]});
+ });
+ app.get("/api/attachments/:id",signedIn,async(req,reply)=>{
+  const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});
+  const a=actor(req);
+  const r=await pool.query(`SELECT a.file_name,a.mime_type,a.file_data,t.assigned_to,t.status,t.id AS ticket_id FROM ticket_attachments a JOIN tickets t ON t.id=a.ticket_id WHERE a.id=$1`,[p.data.id]);
+  if(!r.rowCount)return reply.code(404).send({error:"attachment_not_found"});
+  const file=r.rows[0];
+  if(a.role==="employee"&&file.assigned_to!==a.id){
+   const pending=await pool.query("SELECT 1 FROM ticket_transfer_requests WHERE ticket_id=$1 AND to_user_id=$2 AND status='pending'",[file.ticket_id,a.id]);
+   if(file.status!=="new"&&!pending.rowCount)return reply.code(403).send({error:"forbidden"});
+  }
+  const safeName=encodeURIComponent(file.file_name).replace(/'/g,"%27");
+  reply.header("content-type",file.mime_type).header("content-disposition",`attachment; filename*=UTF-8''${safeName}`).header("x-content-type-options","nosniff").header("cache-control","private, no-store");
+  return reply.send(file.file_data);
+ });
+
 }
