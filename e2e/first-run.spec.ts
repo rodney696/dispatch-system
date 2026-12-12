@@ -40,6 +40,13 @@ test("first-run administrator can secure the account and create a staff invitati
   await mobileNav.getByRole("button", { name: "Настройки" }).click();
   await expect(page.getByRole("heading", { name: "Настройки системы" })).toBeVisible();
 
+  await mobileNav.getByRole("button", { name: "Профиль" }).click();
+  await expect(page.getByRole("heading", { name: "Мой профиль" })).toBeVisible();
+  await page.getByLabel("Телефон").fill("test-line");
+  await page.getByRole("button", { name: "Сохранить данные" }).click();
+  await expect(page.getByText("Личные данные сохранены.")).toBeVisible();
+
+
   await page.setViewportSize({ width: 1280, height: 800 });
   const clientResponse = await page.request.post("http://127.0.0.1/api/clients", {
     headers: { "x-csrf-token": csrfToken },
