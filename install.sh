@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+REPO_URL="https://github.com/rodney696/dispatch-system.git"
+INSTALL_DIR="/opt/dispatch-system"
+log() { printf '\n[dispatch] %s\n' "$*"; }
+fail() { printf '\n[dispatch] ОШИБКА: %s\n' "$*" >&2; exit 1; }
+
+[[ "${EUID}" -eq 0 ]] || fail "Запустите установщик от root: curl ... | sudo bash"
+command -v apt-get >/dev/null 2>&1 || fail "Поддерживаются только Ubuntu и Debian."
+[[ -r /etc/os-release ]] || fail "Не удалось определить операционную систему."
+. /etc/os-release
+case "${ID:-}" in
+  ubuntu)
+    case "${VERSION_ID:-}" in 22.04|24.04) ;; *) fail "Поддерживаются Ubuntu 22.04 и 24.04. Обнаружена ${VERSION_ID:-unknown}." ;; esac
+    ;;
+  debian)
+    case "${VERSION_ID:-}" in 12|13) ;; *) fail "Поддерживаются Debian 12 и 13. Обнаружена ${VERSION_ID:-unknown}." ;; esac
+    ;;
+  *) fail "Поддерживаются Ubuntu 22.04/24.04 и Debian 12/13. Обнаружена ${ID:-unknown}." ;;
+esac
+
+log "Установка системных инструментов"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl git openssl
+
+if ! docker compose version >/dev/null 2>&1; then
+  log "Установка Docker Engine и Compose из официального репозитория Docker"
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL "https://download.docker.com/linux/${ID}/gpg" -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  ARCH="$(dpkg --print-architecture)"
+  CODENAME="${VERSION_CODENAME:-}"
+  [[ -n "$CODENAME" ]] || fail "Не удалось определить кодовое имя выпуска ОС."
+  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' "$ARCH" "$ID" "$CODENAME" > /etc/apt/sources.list.d/docker.list
+  apt-get update
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+
+systemctl enable --now docker
+
+if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" ]]; then
+  fail "$INSTALL_DIR уже существует и не является Git-репозиторием. Установщик не будет удалять его содержимое."
+fi
+
+if [[ -d "$INSTALL_DIR/.git" ]]; then
+  log "Обновление исходного кода"
+  git -C "$INSTALL_DIR" fetch origin main
+  git -C "$INSTALL_DIR" checkout main
+  git -C "$INSTALL_DIR" pull --ff-only origin main
+else
+  log "Загрузка проекта"
+  git clone --branch main --depth 1 "$REPO_URL" "$INSTALL_DIR"
+fi
+
+cd "$INSTALL_DIR"
+if [[ ! -f .env ]]; then
+  DB_PASSWORD="$(openssl rand -hex 32)"
+  umask 077
+  printf 'POSTGRES_PASSWORD=%s\n' "$DB_PASSWORD" > .env
+  chmod 600 .env
+fi
+
+log "Сборка и запуск приложения"
+docker compose up -d --build
+
+log "Ожидание готовности API"
+READY=0
+for attempt in $(seq 1 60); do
+  if curl -fsS http://127.0.0.1/health/ready >/dev/null; then READY=1; break; fi
+  sleep 3
+done
+[[ "$READY" -eq 1 ]] || {
+  docker compose ps
+  docker compose logs --tail=100 api db caddy
+  fail "Система не прошла проверку готовности. Смотрите журналы выше."
+}
+
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow 80/tcp >/dev/null || true
+  ufw allow 443/tcp >/dev/null || true
+fi
+
+IP="$(hostname -I | awk '{print $1}')"
+log "Установка завершена"
+printf 'Адрес: http://%s\n' "${IP:-IP-сервера}"
+printf 'Логин: admin\nПароль: admin\n'
+printf 'При первом входе система потребует сменить пароль.\n'
+printf 'Каталог установки: %s\n' "$INSTALL_DIR"
