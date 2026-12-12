@@ -37,4 +37,11 @@ test("first-run administrator can secure the account and create a staff invitati
   await mobileNav.getByRole("button", { name: "Настройки" }).click();
   await expect(page.getByRole("heading", { name: "Настройки системы" })).toBeVisible();
 
+  await mobileNav.getByRole("button", { name: "Профиль" }).click();
+  await expect(page.getByRole("heading", { name: "Мой профиль" })).toBeVisible();
+  await page.getByLabel("Телефон").fill("+37120000000");
+  await page.getByRole("button", { name: "Сохранить данные" }).click();
+  await expect(page.getByText("Личные данные сохранены.")).toBeVisible();
+
+
 });
