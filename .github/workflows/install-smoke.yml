@@ -40,4 +40,5 @@ jobs:
         if: always()
         run: |
           sudo systemctl disable --now dispatch-backup.timer || true
-          sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true\n          sudo rm -rf /var/backups/dispatch-system
+          sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
+          sudo rm -rf /var/backups/dispatch-system
