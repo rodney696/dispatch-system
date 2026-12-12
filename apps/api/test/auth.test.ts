@@ -341,6 +341,114 @@ describe("initial administrator authentication", () => {
     expect(detail.json().history.length).toBeGreaterThan(1);
   });
 
+  it("completes the equipment and employee handover workflow", async () => {
+    const waiting = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/status`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { status: "waiting_equipment" }
+    });
+    expect(waiting.statusCode).toBe(200);
+    expect(waiting.json().status).toBe("waiting_equipment");
+
+    const employeeEquipmentChange = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/equipment`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { received: true }
+    });
+    expect(employeeEquipmentChange.statusCode).toBe(403);
+
+    const dispatcherEquipmentChange = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/equipment`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { received: true }
+    });
+    expect(dispatcherEquipmentChange.statusCode).toBe(200);
+    expect(dispatcherEquipmentChange.json().equipmentReceived).toBe(true);
+
+    const resume = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/status`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { status: "in_progress" }
+    });
+    expect(resume.statusCode).toBe(200);
+
+    const invited = await app.inject({
+      method: "POST", url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Анна", lastName: "Передача", role: "employee" }
+    });
+    expect(invited.statusCode).toBe(201);
+    const activation = await app.inject({
+      method: "POST", url: "/api/auth/activate",
+      payload: { code: invited.json().activationCode, password: "handover-pass", repeatPassword: "handover-pass" }
+    });
+    expect(activation.statusCode).toBe(200);
+    const login = await app.inject({
+      method: "POST", url: "/api/auth/login",
+      payload: { username: invited.json().user.username, password: "handover-pass" }
+    });
+    expect(login.statusCode).toBe(200);
+    const cookieHeader = login.headers["set-cookie"];
+    const recipientCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    const recipientCsrf = login.json().csrfToken;
+    const recipientId = invited.json().user.id;
+
+    const transfer = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { toUserId: recipientId }
+    });
+    expect(transfer.statusCode).toBe(201);
+    const duplicateTransfer = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { toUserId: recipientId }
+    });
+    expect(duplicateTransfer.statusCode).toBe(409);
+
+    const pendingDetails = await app.inject({
+      method: "GET", url: `/api/tickets/${testTicketId}`,
+      headers: { cookie: recipientCookie }
+    });
+    expect(pendingDetails.statusCode).toBe(200);
+    const response = await app.inject({
+      method: "POST", url: `/api/transfers/${transfer.json().transferId}/respond`,
+      headers: { cookie: recipientCookie, "x-csrf-token": recipientCsrf },
+      payload: { accept: true }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().status).toBe("accepted");
+
+    const formerAssignee = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/status`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { status: "completed", result: "Completed by former assignee" }
+    });
+    expect(formerAssignee.statusCode).toBe(403);
+
+    const completed = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/status`,
+      headers: { cookie: recipientCookie, "x-csrf-token": recipientCsrf },
+      payload: { status: "completed", result: "Access control panel tested successfully" }
+    });
+    expect(completed.statusCode).toBe(200);
+    expect(completed.json().status).toBe("completed");
+
+    const finalDetails = await app.inject({
+      method: "GET", url: `/api/tickets/${testTicketId}`,
+      headers: { cookie: recipientCookie }
+    });
+    expect(finalDetails.statusCode).toBe(200);
+    expect(finalDetails.json().ticket.result).toBe("Access control panel tested successfully");
+    expect(finalDetails.json().history.some((event: { action: string }) => event.action === "transferred")).toBe(true);
+
+    const recipientNotifications = await app.inject({ method: "GET", url: "/api/notifications", headers: { cookie: recipientCookie } });
+    expect(recipientNotifications.statusCode).toBe(200);
+    expect(recipientNotifications.json().notifications.some((item: { kind: string }) => item.kind === "transfer_request")).toBe(true);
+    const formerNotifications = await app.inject({ method: "GET", url: "/api/notifications", headers: { cookie: employeeCookie } });
+    expect(formerNotifications.json().notifications.some((item: { kind: string }) => item.kind === "transfer_accepted")).toBe(true);
+  });
+
   it("revokes the session on logout", async () => {
     const response = await app.inject({
       method: "POST",
