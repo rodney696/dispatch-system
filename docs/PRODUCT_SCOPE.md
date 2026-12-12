@@ -30,15 +30,22 @@ No warehouse, finance, customer portal, payroll, or broad analytics in the first
 
 ## Release verification
 
-Verified in GitHub Actions on the main branch:
+Verified in GitHub Actions:
 
 - TypeScript checks and production builds.
-- API integration tests for initial login, roles, clients, objects, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, attachments, and notifications.
+- API integration tests for initial login, role permissions, clients, objects, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, concurrent claims, concurrent status changes, and unique pending handovers.
 - Playwright Chromium first-run flow: `admin/admin`, mandatory password change, ticket navigation, and staff invitation creation.
+- Playwright phone-sized viewport check at 390px: mobile navigation between Tickets and Settings.
 - Docker Compose startup, API readiness, web entry point, and Caddy configuration validation.
 - Database backup and restore, including a marker check proving that post-backup changes are removed.
-- Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.\n- In-place update rehearsal on both Ubuntu versions, including a non-empty pre-update database backup and post-update health checks.
+- Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
+- In-place update rehearsal on both Ubuntu versions, including a non-empty pre-update database backup and post-update health checks.
+- Debian 12 and 13 installer smoke tests in matching Debian userspace containers, using the CI runner Docker daemon; application readiness and persisted external ports verified.
 
 ## Remaining release gate
 
-Before declaring production readiness, rehearse a clean install on Debian 12/13 and verify automatic HTTPS certificate issuance using a real domain with DNS and inbound ports correctly configured. Race-condition coverage should be expanded with concurrent status-change and handover tests.
+- Run a native clean-install and update rehearsal on dedicated Debian 12/13 hosts with systemd. The current Debian checks validate Debian userspace and Docker operation, but systemd is stubbed in those container tests.
+- Verify automatic HTTPS certificate issuance and renewal with a real domain whose DNS points to the target server and whose inbound ports 80/443 are reachable.
+- Perform a final visual review on actual iPhone and Android devices, including long ticket descriptions, attachments, and small-screen keyboard behavior.
+
+The application is not declared production-ready until the remaining release gates above are completed.
