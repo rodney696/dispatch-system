@@ -165,7 +165,7 @@ export async function registerClientObjectRoutes(app: FastifyInstance): Promise<
     if (!object.rowCount) return reply.code(404).send({ error: "object_not_found" });
     const data = decodeObjectAttachment(parsed.data.dataBase64, parsed.data.mimeType);
     if (!data) return reply.code(400).send({ error: "file_type_or_size_invalid" });
-    const fileName = parsed.data.fileName.replace(/[\\r\\n"]/g, "_");
+    const fileName = parsed.data.fileName.replace(/[\r\n"]/g, "_");
     const result = await pool.query(
       `INSERT INTO object_attachments(object_id,uploaded_by,file_name,mime_type,file_size,file_data)
        VALUES($1,$2,$3,$4,$5,$6)
@@ -184,7 +184,7 @@ export async function registerClientObjectRoutes(app: FastifyInstance): Promise<
     );
     if (!result.rowCount) return reply.code(404).send({ error: "attachment_not_found" });
     const file = result.rows[0] as { file_name: string; mime_type: string; file_data: Buffer };
-    const safeName = file.file_name.replace(/[\\r\\n"]/g, "_");
+    const safeName = file.file_name.replace(/[\r\n"]/g, "_");
     return reply
       .header("content-disposition", `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(safeName)}`)
       .header("x-content-type-options", "nosniff")
