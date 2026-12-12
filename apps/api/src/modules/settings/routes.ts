@@ -58,6 +58,8 @@ export async function registerSettingsRoutes(app:FastifyInstance){
  app.get("/api/settings/public",async()=>({brand:await getBrand()}));
  app.get("/api/settings",{preHandler:requireRoles("admin")},async()=>({brand:await getBrand()}));
  app.patch("/api/settings",{preHandler:requireRoles("admin")},async(req,reply)=>{
+  const session=(req as FastifyRequest&{authSession:{csrf_token:string}}).authSession;
+  if(req.headers["x-csrf-token"]!==session.csrf_token)return reply.code(403).send({error:"csrf_invalid"});
   const parsed=brandSchema.safeParse(req.body);
   if(!parsed.success)return reply.code(400).send({error:"invalid_settings"});
   const brand={...parsed.data,domain:parsed.data.domain||null};
