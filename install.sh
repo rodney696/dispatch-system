@@ -86,6 +86,7 @@ fi
 
 log "Сборка и запуск приложения"
 docker compose up -d --build
+docker compose up -d --force-recreate caddy
 
 log "Ожидание готовности API"
 READY=0
