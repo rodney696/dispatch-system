@@ -1,0 +1,35 @@
+name: clean-install-smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Fresh install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run one-command installer
+        run: sudo bash install.sh
+      - name: Verify application and backup timer
+        run: |
+          sudo systemctl is-enabled --quiet dispatch-backup.timer
+          sudo systemctl is-active --quiet dispatch-backup.timer
+          curl -fsS http://127.0.0.1/health/ready
+          curl -fsS http://127.0.0.1/ >/dev/null
+          sudo docker compose -f /opt/dispatch-system/docker-compose.yml ps
+      - name: Clean up test installation
+        if: always()
+        run: |
+          sudo systemctl disable --now dispatch-backup.timer || true
+          sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
