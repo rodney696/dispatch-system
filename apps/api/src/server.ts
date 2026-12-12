@@ -4,6 +4,7 @@ import cors from "@fastify/cors";
 import cookie from "@fastify/cookie";
 import { initializeDatabase, pool } from "./infrastructure/database.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
+import { registerUserRoutes } from "./modules/users/routes.js";
 
 const app = Fastify({
   logger: true,
@@ -30,6 +31,7 @@ app.get("/health/ready", async (_request, reply) => {
 
 await initializeDatabase();
 await registerAuthRoutes(app);
+await registerUserRoutes(app);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "0.0.0.0";
