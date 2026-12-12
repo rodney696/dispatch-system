@@ -8,7 +8,7 @@ import { registerClientObjectRoutes } from "../src/modules/clients/routes.js";
 import { registerTicketRoutes } from "../src/modules/tickets/routes.js";
 import { registerSettingsRoutes } from "../src/modules/settings/routes.js";
 
-const app = Fastify();
+const app = Fastify({ bodyLimit: 2 * 1024 * 1024 });
 let sessionCookie = "";
 let csrfToken = "";
 let employeeCode = "";
