@@ -16,7 +16,7 @@ test("first-run administrator can secure the account and create a staff invitati
   await expect(page.getByRole("heading", { name: "Добро пожаловать, Системный" })).toBeVisible();
   await expect(page.locator(".app-shell")).toHaveClass(/\blight\b/);
 
-  await page.getByRole("button", { name: "Заявки" }).click();
+  await page.getByRole("button", { name: "Заявки", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Заявки" })).toBeVisible();
 
   await page.getByRole("button", { name: "Сотрудники" }).click();
