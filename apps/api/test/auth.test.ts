@@ -251,6 +251,11 @@ describe("initial administrator authentication", () => {
     const download=await app.inject({method:"GET",url:`/api/attachments/${attachmentId}`,headers:{cookie:employeeCookie}});
     expect(download.statusCode).toBe(200);
     expect(download.headers["content-type"]).toBe("image/png");
+    const dashboard=await app.inject({method:"GET",url:"/api/dashboard/summary",headers:{cookie:employeeCookie}});
+    expect(dashboard.statusCode).toBe(200);
+    expect(dashboard.json().counts.total).toBe(1);
+    expect(dashboard.json().recent[0].id).toBe(testTicketId);
+    expect(dashboard.json().teamCount).toBeNull();
 
   });
 
