@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type CSSProperties } from "react";
 import { Activity, CheckCircle2, ClipboardList, LayoutDashboard, LogOut, Moon, Sun, Users, UserPlus, Copy, ShieldCheck, Building2, MapPin, Bell, Settings } from "lucide-react";
 import { SettingsPage, type BrandSettings } from "./SettingsPage.js";
 import { ClientsPage } from "./ClientsPage.js";
@@ -60,7 +60,7 @@ function UsersPage({csrfToken,user}:{csrfToken:string;user:User}){
 }
 
 export default function App(){
- const [theme,setTheme]=useState<"light"|"dark">("light"),[user,setUser]=useState<User|null>(null),[csrfToken,setCsrfToken]=useState(""),[loading,setLoading]=useState(true),[page,setPage]=useState<"dashboard"|"users"|"clients"|"objects"|"tickets">("tickets"),[notifications,setNotifications]=useState<NotificationRecord[]>([]),[showNotifications,setShowNotifications]=useState(false);
+ const [theme,setTheme]=useState<"light"|"dark">("light"),[user,setUser]=useState<User|null>(null),[csrfToken,setCsrfToken]=useState(""),[loading,setLoading]=useState(true),[page,setPage]=useState<"dashboard"|"users"|"clients"|"objects"|"tickets"|"settings">("tickets"),[notifications,setNotifications]=useState<NotificationRecord[]>([]),[showNotifications,setShowNotifications]=useState(false),[brand,setBrand]=useState<BrandSettings>({name:"Диспетчерская",tagline:"Система обслуживания",accentColor:"#3869c8",logoDataUrl:null,domain:null});
  useEffect(()=>{api<{brand:BrandSettings}>("/api/settings/public").then(r=>setBrand(r.brand)).catch(()=>{});if(window.location.pathname==="/activate"){setLoading(false);return;} if(localStorage.getItem("dispatch-theme")==="dark")setTheme("dark");api<AuthResponse>("/api/auth/me").then(r=>{setUser(r.user);setCsrfToken(r.csrfToken);}).catch(()=>setUser(null)).finally(()=>setLoading(false));},[]);
  useEffect(()=>{if(!user)return;api<{notifications:NotificationRecord[]}>("/api/notifications").then(r=>setNotifications(r.notifications)).catch(()=>{});},[user?.id]);
  async function openNotification(n:NotificationRecord){if(!n.readAt){await api("/api/notifications/"+n.id+"/read",{method:"POST",headers:{"x-csrf-token":csrfToken}}).catch(()=>{});setNotifications(current=>current.map(x=>x.id===n.id?{...x,readAt:new Date().toISOString()}:x));}setShowNotifications(false);if(n.ticketId)window.history.replaceState(null,"","/?ticket="+encodeURIComponent(n.ticketId));setPage("tickets");}
