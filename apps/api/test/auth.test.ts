@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import { initializeDatabase, pool } from "../src/infrastructure/database.js";
 import { registerAuthRoutes } from "../src/modules/auth/routes.js";
+import { registerUserRoutes } from "../src/modules/users/routes.js";
 
 const app = Fastify();
 let sessionCookie = "";
@@ -15,6 +16,7 @@ beforeAll(async () => {
   await initializeDatabase();
   await app.register(cookie);
   await registerAuthRoutes(app);
+  await registerUserRoutes(app);
   await app.ready();
 });
 
