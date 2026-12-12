@@ -37,8 +37,8 @@ Verified in GitHub Actions on the main branch:
 - Playwright Chromium first-run flow: `admin/admin`, mandatory password change, ticket navigation, and staff invitation creation.
 - Docker Compose startup, API readiness, web entry point, and Caddy configuration validation.
 - Database backup and restore, including a marker check proving that post-backup changes are removed.
-- Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
+- Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.\n- In-place update rehearsal on both Ubuntu versions, including a non-empty pre-update database backup and post-update health checks.
 
 ## Remaining release gate
 
-Before declaring production readiness, rehearse a clean install on Debian 12/13, test an upgrade of an existing installation, and verify automatic HTTPS certificate issuance using a real domain with DNS and inbound ports correctly configured. Race-condition coverage should be expanded with concurrent status-change and handover tests.
+Before declaring production readiness, rehearse a clean install on Debian 12/13 and verify automatic HTTPS certificate issuance using a real domain with DNS and inbound ports correctly configured. Race-condition coverage should be expanded with concurrent status-change and handover tests.
