@@ -12,7 +12,7 @@ Independent dispatch and field-service management application for maintenance te
 - No warehouse, finance, or unrelated optional modules in the first release.
 - Neutral branding: organization name, logo, and theme are configurable.
 
-## Planned stack
+## Technology stack
 
 - Web: React, TypeScript, Vite
 - API: Node.js 24 LTS, TypeScript, Fastify
@@ -21,22 +21,22 @@ Independent dispatch and field-service management application for maintenance te
 - Tests: Vitest, API integration tests, Playwright end-to-end tests
 - CI: GitHub Actions
 
-Exact dependency versions and supported operating systems will be pinned and verified in CI before release.
+The runtime baseline is Node.js 24, PostgreSQL 18, Docker Compose, and Caddy 2.
 
 ## Repository layout
 
     apps/api/       Fastify API
     apps/web/       React application
     database/       SQL migrations
-    deploy/         Docker, Caddy, installer
-    docs/           Architecture and operations
-    tests/          Integration and end-to-end tests
+    deploy/         Caddy and systemd service definitions
+    docs/           Product scope, workflows, and operations
+    e2e/            Playwright browser tests
 
 ## Development status
 
 The first implementation now includes authentication and role-based access, employee invitations, customer and object records, ticket creation and self-claim, status changes, transfers, comments, notifications, attachments, branding settings, domain configuration through Caddy, and automated database backups.
 
-The application is still in release preparation, not declared production-ready. The CI pipeline currently checks TypeScript, frontend/API builds, API integration tests, installer and backup-script syntax, Docker Compose configuration, Caddy configuration, container startup, API readiness, and the web entry point. The remaining release gate is a full browser-based workflow pass and a clean-server installation/upgrade/restore rehearsal on supported operating systems. HTTPS certificate issuance must also be verified with a real DNS name pointing to the target server.
+The application is in final release preparation and is not yet declared production-ready. The main-branch CI has passed TypeScript checks, frontend/API builds, API integration tests (including ticket claim, equipment receipt, employee transfer, and completion), a Chromium first-run browser workflow, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has also passed clean-install smoke tests on Ubuntu 22.04 and 24.04, including verification of the daily backup timer. Remaining release checks: clean Debian 12/13 installation, upgrade rehearsal from an existing deployment, and real HTTPS certificate issuance with a DNS name pointing to the target server.
 
 ## Initial deployment goal
 
