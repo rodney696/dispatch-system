@@ -186,6 +186,23 @@ describe("initial administrator authentication", () => {
     employeeCsrf = login.json().csrfToken;
     const users = await app.inject({ method: "GET", url: "/api/users", headers: { cookie: employeeCookie } });
     expect(users.statusCode).toBe(403);
+
+    const ownProfile = await app.inject({
+      method: "GET",
+      url: "/api/profile",
+      headers: { cookie: employeeCookie }
+    });
+    expect(ownProfile.statusCode).toBe(200);
+    expect(ownProfile.json().profile.role).toBe("employee");
+
+    const savedProfile = await app.inject({
+      method: "PATCH",
+      url: "/api/profile",
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { phone: "+37121111111" }
+    });
+    expect(savedProfile.statusCode).toBe(200);
+    expect(savedProfile.json().profile.phone).toBe("+37121111111");
   });
 
 
