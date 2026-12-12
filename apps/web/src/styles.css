@@ -303,3 +303,9 @@ input:focus,textarea:focus{outline:none;border-color:color-mix(in srgb,var(--acc
 .object-contact-primary{display:flex!important;align-items:center;gap:8px;font-size:11px}
 .object-contact-primary input{width:auto!important}
 @media(max-width:620px){.object-contact-form{grid-template-columns:1fr}.object-contact-form .section-title,.object-contact-form>label,.object-contact-form .user-form-grid,.object-contact-form .form-actions{grid-column:1}.object-contact-card{flex-wrap:wrap}.object-contact-actions{margin-left:36px}}
+
+
+.ticket-responsible{display:flex;flex-direction:column;gap:4px;margin:12px 0;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--soft);font-size:11px}
+.ticket-responsible strong{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ticket-responsible span{color:var(--text);overflow-wrap:anywhere}
+.ticket-row>small:first-of-type{display:block;color:var(--muted);font-size:10px;margin-top:5px}
