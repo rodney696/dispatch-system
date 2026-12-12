@@ -1,6 +1,9 @@
 import Fastify from "fastify";
 import helmet from "@fastify/helmet";
 import cors from "@fastify/cors";
+import cookie from "@fastify/cookie";
+import { initializeDatabase, pool } from "./infrastructure/database.js";
+import { registerAuthRoutes } from "./modules/auth/routes.js";
 
 const app = Fastify({
   logger: true,
@@ -13,13 +16,20 @@ await app.register(cors, {
   origin: process.env.WEB_ORIGIN?.split(",") ?? false,
   credentials: true
 });
+await app.register(cookie);
 
 app.get("/health/live", async () => ({ status: "ok" }));
-
 app.get("/health/ready", async (_request, reply) => {
-  // Database readiness is added with the database plugin.
-  return reply.code(200).send({ status: "ok", checks: { api: "ok" } });
+  try {
+    await pool.query("SELECT 1");
+    return { status: "ok", checks: { api: "ok", database: "ok" } };
+  } catch {
+    return reply.code(503).send({ status: "error", checks: { api: "ok", database: "unavailable" } });
+  }
 });
+
+await initializeDatabase();
+await registerAuthRoutes(app);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "0.0.0.0";
@@ -28,5 +38,6 @@ try {
   await app.listen({ port, host });
 } catch (error) {
   app.log.error(error);
+  await pool.end();
   process.exit(1);
 }
