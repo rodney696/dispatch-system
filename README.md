@@ -34,7 +34,9 @@ Exact dependency versions and supported operating systems will be pinned and ver
 
 ## Development status
 
-This repository is the clean foundation for a new implementation. It is not yet a production-ready release. Installation, authentication, authorization, ticket workflows, backups, and restore procedures must pass automated tests before a release is declared ready.
+The first implementation now includes authentication and role-based access, employee invitations, customer and object records, ticket creation and self-claim, status changes, transfers, comments, notifications, attachments, branding settings, domain configuration through Caddy, and automated database backups.
+
+The application is still in release preparation, not declared production-ready. The CI pipeline currently checks TypeScript, frontend/API builds, API integration tests, installer and backup-script syntax, Docker Compose configuration, Caddy configuration, container startup, API readiness, and the web entry point. The remaining release gate is a full browser-based workflow pass and a clean-server installation/upgrade/restore rehearsal on supported operating systems. HTTPS certificate issuance must also be verified with a real DNS name pointing to the target server.
 
 ## Initial deployment goal
 
