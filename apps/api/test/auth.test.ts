@@ -309,6 +309,23 @@ describe("initial administrator authentication", () => {
     });
     expect(unauthorizedUpload.statusCode).toBe(403);
 
+    const reset = await app.inject({
+      method: "POST", url: `/api/users/${secondUser.json().user.id}/reset-password`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }
+    });
+    expect(reset.statusCode).toBe(200);
+    expect(reset.json().temporaryPassword).toBeTruthy();
+    const revokedSession = await app.inject({
+      method: "GET", url: "/api/auth/me", headers: { cookie: secondCookie }
+    });
+    expect(revokedSession.statusCode).toBe(401);
+    const temporaryLogin = await app.inject({
+      method: "POST", url: "/api/auth/login",
+      payload: { username: secondUser.json().user.username, password: reset.json().temporaryPassword }
+    });
+    expect(temporaryLogin.statusCode).toBe(200);
+    expect(temporaryLogin.json().passwordChangeRequired).toBe(true);
+
   });
 
   it("records ticket comments and prevents unauthorized employee status changes", async () => {
