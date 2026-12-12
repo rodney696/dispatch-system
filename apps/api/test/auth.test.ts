@@ -237,6 +237,8 @@ describe("initial administrator authentication", () => {
     expect(status.statusCode).toBe(400);
     const detail = await app.inject({ method: "GET", url: `/api/tickets/${testTicketId}`, headers: { cookie: employeeCookie } });
     expect(detail.statusCode).toBe(200);
+    expect(detail.json().ticket.equipmentRequired).toBe(true);
+    expect(detail.json().ticket.equipmentReceived).toBe(false);
     expect(detail.json().comments).toHaveLength(1);
     expect(detail.json().history.length).toBeGreaterThan(1);
   });
