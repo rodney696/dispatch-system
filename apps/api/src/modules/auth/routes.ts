@@ -100,6 +100,10 @@ export function requireRoles(...roles: SessionUser["role"][]) {
     await requireSession(request, reply);
     if (reply.sent) return;
     const session = (request as FastifyRequest & { authSession: SessionRow }).authSession;
+    if (session.must_change_password) {
+      await reply.code(403).send({ error: "password_change_required" });
+      return;
+    }
     if (!roles.includes(session.role)) {
       await reply.code(403).send({ error: "forbidden" });
       return;
