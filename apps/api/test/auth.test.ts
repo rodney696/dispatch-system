@@ -6,6 +6,7 @@ import { registerAuthRoutes } from "../src/modules/auth/routes.js";
 import { registerUserRoutes } from "../src/modules/users/routes.js";
 import { registerClientObjectRoutes } from "../src/modules/clients/routes.js";
 import { registerTicketRoutes } from "../src/modules/tickets/routes.js";
+import { registerSettingsRoutes } from "../src/modules/settings/routes.js";
 
 const app = Fastify();
 let sessionCookie = "";
@@ -26,6 +27,7 @@ beforeAll(async () => {
   await registerUserRoutes(app);
   await registerClientObjectRoutes(app);
   await registerTicketRoutes(app);
+  await registerSettingsRoutes(app);
   await app.ready();
 });
 
@@ -96,6 +98,17 @@ describe("initial administrator authentication", () => {
     expect(newLogin.statusCode).toBe(200);
   });
 
+
+  it("serves public branding and protects admin settings with CSRF", async () => {
+    const publicSettings=await app.inject({method:"GET",url:"/api/settings/public"});
+    expect(publicSettings.statusCode).toBe(200);
+    expect(publicSettings.json().brand.name).toBe("Диспетчерская");
+    const forbidden=await app.inject({method:"PATCH",url:"/api/settings",headers:{cookie:sessionCookie},payload:{name:"Changed"}});
+    expect(forbidden.statusCode).toBe(403);
+    const saved=await app.inject({method:"PATCH",url:"/api/settings",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{name:"Dispatch Desk",tagline:"Service operations",accentColor:"#2255aa",logoDataUrl:null,domain:""}});
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().brand.name).toBe("Dispatch Desk");
+  });
 
   it("creates an employee account with a 24-hour activation code", async () => {
     const response = await app.inject({
