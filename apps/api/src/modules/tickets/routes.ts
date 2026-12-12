@@ -89,7 +89,8 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const received=body.data.equipmentReceived;
   if(received!==undefined&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
   if(t.equipment_required&&body.data.status==="in_progress"&&!t.equipment_received&&received!==true&&t.status==="waiting_equipment")return reply.code(409).send({error:"equipment_not_received"});
-  const r=await pool.query(`UPDATE tickets SET status=$1,equipment_received=coalesce($2,equipment_received),result=coalesce($3,result),completed_at=CASE WHEN $1='completed' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN $1='cancelled' THEN now() ELSE cancelled_at END,updated_at=now() WHERE id=$4 RETURNING status`,[body.data.status,received??null,body.data.result??null,p.data.id]);
+  const r=await pool.query(`UPDATE tickets SET status=$1,equipment_received=coalesce($2,equipment_received),result=coalesce($3,result),completed_at=CASE WHEN $1='completed' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN $1='cancelled' THEN now() ELSE cancelled_at END,updated_at=now() WHERE id=$4 AND status=$5 RETURNING status`,[body.data.status,received??null,body.data.result??null,p.data.id,t.status]);
+  if(!r.rowCount)return reply.code(409).send({error:"ticket_status_changed"});
   await history(p.data.id,a.id,"status_changed",t.status,body.data.status,{equipmentReceived:received??null});
   await notify(t.created_by,p.data.id,"ticket_status",`Заявка: ${statusLabels[body.data.status]}`);
   return {status:r.rows[0].status};
