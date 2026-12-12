@@ -28,4 +28,13 @@ test("first-run administrator can secure the account and create a staff invitati
 
   await expect(page.getByText("Приглашение создано")).toBeVisible();
   await expect(page.getByLabel("Ссылка активации")).toHaveValue(/\/activate\?code=/);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileNav = page.getByRole("navigation", { name: "Основная навигация" });
+  await expect(mobileNav).toBeVisible();
+  await mobileNav.getByRole("button", { name: "Заявки" }).click();
+  await expect(page.getByRole("heading", { name: "Заявки", exact: true })).toBeVisible();
+  await mobileNav.getByRole("button", { name: "Настройки" }).click();
+  await expect(page.getByRole("heading", { name: "Настройки системы" })).toBeVisible();
+
 });
