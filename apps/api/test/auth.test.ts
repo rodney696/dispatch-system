@@ -393,18 +393,20 @@ describe("initial administrator authentication", () => {
     const recipientCsrf = login.json().csrfToken;
     const recipientId = invited.json().user.id;
 
-    const transfer = await app.inject({
-      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
-      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
-      payload: { toUserId: recipientId }
-    });
-    expect(transfer.statusCode).toBe(201);
-    const duplicateTransfer = await app.inject({
-      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
-      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
-      payload: { toUserId: recipientId }
-    });
-    expect(duplicateTransfer.statusCode).toBe(409);
+    const transferAttempts = await Promise.all([
+      app.inject({
+        method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+        headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+        payload: { toUserId: recipientId }
+      }),
+      app.inject({
+        method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+        headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+        payload: { toUserId: recipientId }
+      })
+    ]);
+    expect(transferAttempts.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    const transfer = transferAttempts.find((response) => response.statusCode === 201)!;
 
     const pendingDetails = await app.inject({
       method: "GET", url: `/api/tickets/${testTicketId}`,
