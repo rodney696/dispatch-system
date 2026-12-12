@@ -20,9 +20,10 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const a=actor(req);const mine=q.data.scope==="mine"||a.role==="employee";
   const result=await pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.source,t.priority,t.status,t.description,t.dispatcher_comment AS "dispatcherComment",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.created_at AS "createdAt",t.updated_at AS "updatedAt"
    FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
-   WHERE ($1::boolean=false OR t.assigned_to=$2 OR t.status='new')
+   WHERE (($5='free' AND t.status='new' AND t.assigned_to IS NULL)
+      OR ($5='mine' AND t.assigned_to=$2)
+      OR ($5='all' AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))))
    AND ($3::text IS NULL OR t.status=$3) AND ($4='' OR t.description ILIKE '%'||$4||'%' OR c.name ILIKE '%'||$4||'%' OR o.name ILIKE '%'||$4||'%' OR t.ticket_number::text ILIKE '%'||$4||'%')
-   AND ($5::text<>'free' OR (t.status='new' AND t.assigned_to IS NULL))
    ORDER BY CASE WHEN t.status='new' THEN 0 ELSE 1 END,t.created_at DESC LIMIT 200`,
    [mine,a.id,q.data.status??null,q.data.search,q.data.scope]);
   return {tickets:result.rows};
