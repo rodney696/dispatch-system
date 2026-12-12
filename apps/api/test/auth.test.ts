@@ -251,10 +251,12 @@ describe("initial administrator authentication", () => {
       payload: { fileName: "fake.png", mimeType: "image/png", dataBase64: Buffer.from("not a PNG").toString("base64") }
     });
     expect(invalidDocument.statusCode).toBe(400);
+    const oversizedPdf = Buffer.alloc(1_048_577, 65);
+    oversizedPdf.write("%PDF-");
     const oversizedDocument = await app.inject({
       method: "POST", url: `/api/objects/${testObjectId}/attachments`,
       headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
-      payload: { fileName: "oversized.pdf", mimeType: "application/pdf", dataBase64: Buffer.alloc(1_048_577).toString("base64") }
+      payload: { fileName: "oversized.pdf", mimeType: "application/pdf", dataBase64: oversizedPdf.toString("base64") }
     });
     expect(oversizedDocument.statusCode).toBe(400);
     const details = await app.inject({ method: "GET", url: `/api/clients/${clientId}`, headers: { cookie: sessionCookie } });
