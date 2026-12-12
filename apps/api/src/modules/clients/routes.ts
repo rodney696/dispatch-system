@@ -1,0 +1,138 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { pool } from "../../infrastructure/database.js";
+import { requireRoles } from "../auth/routes.js";
+
+type Actor = { id: string; role: "admin" | "manager" | "dispatcher" | "employee" };
+const actorOf = (request: FastifyRequest) => (request as FastifyRequest & { authSession: Actor }).authSession;
+const idSchema = z.object({ id: z.string().uuid() });
+const listSchema = z.object({ search: z.string().trim().max(120).optional().default(""), limit: z.coerce.number().int().min(1).max(100).optional().default(50), offset: z.coerce.number().int().min(0).max(10000).optional().default(0) });
+const clientCreateSchema = z.object({
+  type: z.enum(["organization", "individual"]), name: z.string().trim().min(1).max(200),
+  phone: z.string().trim().max(40).nullable().optional(), email: z.string().trim().email().max(254).nullable().optional(),
+  notes: z.string().trim().max(5000).nullable().optional()
+});
+const clientUpdateSchema = z.object({
+  type: z.enum(["organization", "individual"]).optional(), name: z.string().trim().min(1).max(200).optional(),
+  phone: z.string().trim().max(40).nullable().optional(), email: z.string().trim().email().max(254).nullable().optional(),
+  notes: z.string().trim().max(5000).nullable().optional(), isActive: z.boolean().optional()
+});
+const contactSchema = z.object({
+  fullName: z.string().trim().min(1).max(160), position: z.string().trim().max(120).nullable().optional(),
+  phone: z.string().trim().max(40).nullable().optional(), email: z.string().trim().email().max(254).nullable().optional(),
+  notes: z.string().trim().max(1000).nullable().optional()
+});
+const objectCreateSchema = z.object({
+  clientId: z.string().uuid(), name: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(500),
+  entrance: z.string().trim().max(80).nullable().optional(), floor: z.string().trim().max(80).nullable().optional(),
+  notes: z.string().trim().max(5000).nullable().optional()
+});
+const objectUpdateSchema = z.object({
+  clientId: z.string().uuid().optional(), name: z.string().trim().min(1).max(200).optional(),
+  address: z.string().trim().min(1).max(500).optional(), entrance: z.string().trim().max(80).nullable().optional(),
+  floor: z.string().trim().max(80).nullable().optional(), notes: z.string().trim().max(5000).nullable().optional(),
+  isActive: z.boolean().optional()
+});
+async function writeAudit(actorId: string, action: string, entityType: string, entityId: string, details: object = {}) {
+  await pool.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5)", [actorId,action,entityType,entityId,JSON.stringify(details)]);
+}
+function dynamicUpdate(data: Record<string, unknown>, columns: Record<string, string>, id: string) {
+  const values: unknown[]=[]; const sets: string[]=[];
+  for (const [key,value] of Object.entries(data)) { const column=columns[key]; if(!column)continue; values.push(value); sets.push(`${column}=$${values.length}`); }
+  values.push(id); return {values,sql:sets.join(",")};
+}
+export async function registerClientObjectRoutes(app: FastifyInstance): Promise<void> {
+  const access={preHandler:requireRoles("admin","manager","dispatcher")};
+  app.get("/api/clients",access,async(request,reply)=>{
+    const parsed=listSchema.safeParse(request.query); if(!parsed.success)return reply.code(400).send({error:"invalid_query"});
+    const {search,limit,offset}=parsed.data;
+    const result=await pool.query(
+      `SELECT c.id,c.client_type AS type,c.name,c.phone,c.email,c.notes,c.is_active AS "isActive",c.created_at AS "createdAt",
+              count(DISTINCT o.id)::int AS "objectsCount",count(DISTINCT cc.id)::int AS "contactsCount"
+         FROM clients c LEFT JOIN service_objects o ON o.client_id=c.id AND o.is_active=true
+         LEFT JOIN client_contacts cc ON cc.client_id=c.id
+        WHERE c.is_active=true AND ($1='' OR c.name ILIKE '%'||$1||'%' OR coalesce(c.phone,'') ILIKE '%'||$1||'%' OR coalesce(c.email,'') ILIKE '%'||$1||'%')
+        GROUP BY c.id ORDER BY c.name LIMIT $2 OFFSET $3`,[search,limit,offset]);
+    return {clients:result.rows};
+  });
+  app.post("/api/clients",access,async(request,reply)=>{
+    const parsed=clientCreateSchema.safeParse(request.body); if(!parsed.success)return reply.code(400).send({error:"invalid_input",details:parsed.error.flatten()});
+    const d=parsed.data; const actor=actorOf(request);
+    const result=await pool.query(
+      `INSERT INTO clients(client_type,name,phone,email,notes,created_by) VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id,client_type AS type,name,phone,email,notes,is_active AS "isActive",created_at AS "createdAt"`,
+      [d.type,d.name,d.phone??null,d.email??null,d.notes??null,actor.id]);
+    await writeAudit(actor.id,"client.created","client",result.rows[0].id,{type:d.type,name:d.name});
+    return reply.code(201).send({client:result.rows[0]});
+  });
+  app.get("/api/clients/:id",access,async(request,reply)=>{
+    const params=idSchema.safeParse(request.params); if(!params.success)return reply.code(400).send({error:"invalid_id"});
+    const client=await pool.query(`SELECT id,client_type AS type,name,phone,email,notes,is_active AS "isActive",created_at AS "createdAt" FROM clients WHERE id=$1`,[params.data.id]);
+    if(!client.rowCount)return reply.code(404).send({error:"client_not_found"});
+    const [contacts,objects]=await Promise.all([
+      pool.query(`SELECT id,full_name AS "fullName",position,phone,email,notes,created_at AS "createdAt" FROM client_contacts WHERE client_id=$1 ORDER BY full_name`,[params.data.id]),
+      pool.query(`SELECT id,name,address,entrance,floor,notes,is_active AS "isActive",created_at AS "createdAt" FROM service_objects WHERE client_id=$1 ORDER BY name`,[params.data.id])
+    ]);
+    return {client:client.rows[0],contacts:contacts.rows,objects:objects.rows};
+  });
+  app.patch("/api/clients/:id",access,async(request,reply)=>{
+    const params=idSchema.safeParse(request.params); const parsed=clientUpdateSchema.safeParse(request.body);
+    if(!params.success||!parsed.success||Object.keys(parsed.data).length===0)return reply.code(400).send({error:"invalid_input"});
+    const update=dynamicUpdate(parsed.data,{type:"client_type",name:"name",phone:"phone",email:"email",notes:"notes",isActive:"is_active"},params.data.id);
+    const result=await pool.query(`UPDATE clients SET ${update.sql},updated_at=now() WHERE id=$${update.values.length} RETURNING id,client_type AS type,name,phone,email,notes,is_active AS "isActive",updated_at AS "updatedAt"`,update.values);
+    if(!result.rowCount)return reply.code(404).send({error:"client_not_found"});
+    await writeAudit(actorOf(request).id,"client.updated","client",params.data.id,parsed.data); return {client:result.rows[0]};
+  });
+  app.post("/api/clients/:id/contacts",access,async(request,reply)=>{
+    const params=idSchema.safeParse(request.params); const parsed=contactSchema.safeParse(request.body);
+    if(!params.success||!parsed.success)return reply.code(400).send({error:"invalid_input"});
+    const exists=await pool.query("SELECT 1 FROM clients WHERE id=$1 AND is_active=true",[params.data.id]);
+    if(!exists.rowCount)return reply.code(404).send({error:"client_not_found"});
+    const d=parsed.data; const result=await pool.query(
+      `INSERT INTO client_contacts(client_id,full_name,position,phone,email,notes) VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id,full_name AS "fullName",position,phone,email,notes,created_at AS "createdAt"`,
+      [params.data.id,d.fullName,d.position??null,d.phone??null,d.email??null,d.notes??null]);
+    await writeAudit(actorOf(request).id,"client.contact_created","client",params.data.id,{contactId:result.rows[0].id});
+    return reply.code(201).send({contact:result.rows[0]});
+  });
+  app.get("/api/objects",access,async(request,reply)=>{
+    const querySchema=listSchema.extend({clientId:z.string().uuid().optional()}); const parsed=querySchema.safeParse(request.query);
+    if(!parsed.success)return reply.code(400).send({error:"invalid_query"});
+    const {search,limit,offset,clientId}=parsed.data;
+    const result=await pool.query(
+      `SELECT o.id,o.client_id AS "clientId",o.name,o.address,o.entrance,o.floor,o.notes,o.is_active AS "isActive",o.created_at AS "createdAt",
+              c.name AS "clientName",c.client_type AS "clientType"
+         FROM service_objects o JOIN clients c ON c.id=o.client_id
+        WHERE o.is_active=true AND c.is_active=true AND ($1='' OR o.name ILIKE '%'||$1||'%' OR o.address ILIKE '%'||$1||'%' OR c.name ILIKE '%'||$1||'%')
+          AND ($2::uuid IS NULL OR o.client_id=$2) ORDER BY o.name LIMIT $3 OFFSET $4`,[search,clientId??null,limit,offset]);
+    return {objects:result.rows};
+  });
+  app.post("/api/objects",access,async(request,reply)=>{
+    const parsed=objectCreateSchema.safeParse(request.body); if(!parsed.success)return reply.code(400).send({error:"invalid_input",details:parsed.error.flatten()});
+    const d=parsed.data; const actor=actorOf(request);
+    const client=await pool.query("SELECT 1 FROM clients WHERE id=$1 AND is_active=true",[d.clientId]);
+    if(!client.rowCount)return reply.code(400).send({error:"client_not_found_or_inactive"});
+    const result=await pool.query(
+      `INSERT INTO service_objects(client_id,name,address,entrance,floor,notes,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)
+       RETURNING id,client_id AS "clientId",name,address,entrance,floor,notes,is_active AS "isActive",created_at AS "createdAt"`,
+      [d.clientId,d.name,d.address,d.entrance??null,d.floor??null,d.notes??null,actor.id]);
+    await writeAudit(actor.id,"object.created","object",result.rows[0].id,{clientId:d.clientId,name:d.name});
+    return reply.code(201).send({object:result.rows[0]});
+  });
+  app.get("/api/objects/:id",access,async(request,reply)=>{
+    const params=idSchema.safeParse(request.params); if(!params.success)return reply.code(400).send({error:"invalid_id"});
+    const result=await pool.query(
+      `SELECT o.id,o.client_id AS "clientId",c.name AS "clientName",o.name,o.address,o.entrance,o.floor,o.notes,o.is_active AS "isActive",o.created_at AS "createdAt"
+         FROM service_objects o JOIN clients c ON c.id=o.client_id WHERE o.id=$1`,[params.data.id]);
+    if(!result.rowCount)return reply.code(404).send({error:"object_not_found"}); return {object:result.rows[0]};
+  });
+  app.patch("/api/objects/:id",access,async(request,reply)=>{
+    const params=idSchema.safeParse(request.params); const parsed=objectUpdateSchema.safeParse(request.body);
+    if(!params.success||!parsed.success||Object.keys(parsed.data).length===0)return reply.code(400).send({error:"invalid_input"});
+    if(parsed.data.clientId){const client=await pool.query("SELECT 1 FROM clients WHERE id=$1 AND is_active=true",[parsed.data.clientId]);if(!client.rowCount)return reply.code(400).send({error:"client_not_found_or_inactive"});}
+    const update=dynamicUpdate(parsed.data,{clientId:"client_id",name:"name",address:"address",entrance:"entrance",floor:"floor",notes:"notes",isActive:"is_active"},params.data.id);
+    const result=await pool.query(`UPDATE service_objects SET ${update.sql},updated_at=now() WHERE id=$${update.values.length} RETURNING id,client_id AS "clientId",name,address,entrance,floor,notes,is_active AS "isActive",updated_at AS "updatedAt"`,update.values);
+    if(!result.rowCount)return reply.code(404).send({error:"object_not_found"});
+    await writeAudit(actorOf(request).id,"object.updated","object",params.data.id,parsed.data); return {object:result.rows[0]};
+  });
+}
