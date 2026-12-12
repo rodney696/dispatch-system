@@ -78,7 +78,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.post("/api/tickets/:id/status",signedIn,async(req,reply)=>{
   const p=id.safeParse(req.params),body=z.object({status:z.enum(["in_progress","waiting_equipment","completed","cancelled"]),equipmentReceived:z.boolean().optional(),result:z.string().max(10000).optional()}).safeParse(req.body);
   if(!p.success||!body.success)return reply.code(400).send({error:"invalid_input"});const a=actor(req);
-  const current=await pool.query("SELECT status,assigned_to,created_by,equipment_required FROM tickets WHERE id=$1",[p.data.id]);if(!current.rowCount)return reply.code(404).send({error:"ticket_not_found"});
+  const current=await pool.query("SELECT status,assigned_to,created_by,equipment_required,equipment_received FROM tickets WHERE id=$1",[p.data.id]);if(!current.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   const t=current.rows[0];if(a.role==="employee"&&t.assigned_to!==a.id)return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="cancelled"&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="waiting_equipment"&&a.role==="employee"&&body.data.equipmentReceived!==undefined)return reply.code(403).send({error:"forbidden"});
