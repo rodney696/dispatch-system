@@ -38,4 +38,4 @@ jobs:
       - run: READY=0; for i in $(seq 1 60); do if curl -fsS http://127.0.0.1/health/ready; then READY=1; break; fi; sleep 3; done; test "$READY" = 1
       - run: curl -fsS http://127.0.0.1/ >/dev/null
       - if: always()
-        run: docker compose down -v
+        run: POSTGRES_PASSWORD=ci-compose-password docker compose down -v
