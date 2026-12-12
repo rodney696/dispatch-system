@@ -38,9 +38,13 @@ This repository is the clean foundation for a new implementation. It is not yet 
 
 ## Initial deployment goal
 
-On a supported clean Ubuntu/Debian server:
+On a supported clean Ubuntu/Debian server (Ubuntu 22.04/24.04 or Debian 12/13):
 
-1. Run the single installation command published for the release.
+```bash
+curl -fsSL https://raw.githubusercontent.com/rodney696/dispatch-system/main/install.sh | sudo bash
+```
+
+1. Run the command above.
 2. Open the server IP address in a browser.
 3. Sign in as `admin` with the initial password `admin`.
 4. Set a new password before accessing the rest of the application.
