@@ -43,7 +43,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.get("/api/tickets/:id",signedIn,async(req,reply)=>{
   const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});
   const a=actor(req);
-  const result=await pool.query(`SELECT t.*,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.created_at AS "createdAt",t.updated_at AS "updatedAt" FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.id=$1`,[p.data.id]);
+  const result=await pool.query(`SELECT t.*,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.dispatcher_comment AS "dispatcherComment",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.created_at AS "createdAt",t.updated_at AS "updatedAt" FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.id=$1`,[p.data.id]);
   if(!result.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   const ticket=result.rows[0];if(a.role==="employee"&&ticket.assignedTo!==a.id&&ticket.status!=="new")return reply.code(403).send({error:"forbidden"});
   const [comments,events]=await Promise.all([
@@ -67,6 +67,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(body.data.status==="cancelled"&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="waiting_equipment"&&a.role==="employee"&&body.data.equipmentReceived!==undefined)return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="completed"&&body.data.result===undefined)return reply.code(400).send({error:"result_required"});
+  if(t.equipment_required&&body.data.status==="completed"&&!t.equipment_received&&body.data.equipmentReceived!==true)return reply.code(409).send({error:"equipment_not_received"});
   const allowed:Record<string,string[]>={accepted:["in_progress","waiting_equipment","cancelled"],in_progress:["waiting_equipment","completed","cancelled"],waiting_equipment:["in_progress","completed","cancelled"]};
   if(!allowed[t.status]?.includes(body.data.status))return reply.code(409).send({error:"invalid_status_transition"});
   const received=body.data.equipmentReceived;
