@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { MapPin, Plus, Search, Building2, FileText, Upload, Download } from "lucide-react";
 type Client={id:string;name:string;type:"organization"|"individual"};
 type ServiceObject={id:string;clientId:string;clientName:string;name:string;address:string;entrance:string|null;floor:string|null;notes:string|null};
