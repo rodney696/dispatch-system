@@ -56,7 +56,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     const actor = actorOf(request);
     const result = await pool.query(
       `SELECT id, username, first_name AS "firstName", last_name AS "lastName",
-              phone, role, is_active AS "isActive", created_at AS "createdAt"
+              phone, role, is_active AS "isActive", must_change_password AS "mustChangePassword", created_at AS "createdAt"
          FROM users
         WHERE ($1 = 'admin' OR role NOT IN ('admin','manager'))
         ORDER BY last_name, first_name`,
