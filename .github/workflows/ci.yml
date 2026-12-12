@@ -29,6 +29,7 @@ jobs:
         with:
           node-version: 24
       - run: npm install
+      - run: bash -n install.sh scripts/backup.sh scripts/restore.sh
       - run: npm run typecheck
       - run: npm run build
       - run: npm test --workspace @dispatch/api
