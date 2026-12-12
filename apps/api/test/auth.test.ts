@@ -41,6 +41,18 @@ describe("initial administrator authentication", () => {
     expect(sessionCookie).toContain("dispatch_session=");
   });
 
+
+  it("blocks protected user administration until the initial password is changed", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Тест", lastName: "Ранний", role: "employee" }
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toBe("password_change_required");
+  });
+
   it("requires a CSRF token to change the initial password", async () => {
     const response = await app.inject({
       method: "POST",
