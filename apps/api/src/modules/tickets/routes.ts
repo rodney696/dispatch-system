@@ -88,7 +88,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(!allowed[t.status]?.includes(body.data.status))return reply.code(409).send({error:"invalid_status_transition"});
   const received=body.data.equipmentReceived;
   if(received!==undefined&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
-  if(t.equipment_required&&body.data.status==="in_progress"&&received!==true&&t.status==="waiting_equipment")return reply.code(409).send({error:"equipment_not_received"});
+  if(t.equipment_required&&body.data.status==="in_progress"&&!t.equipment_received&&received!==true&&t.status==="waiting_equipment")return reply.code(409).send({error:"equipment_not_received"});
   const r=await pool.query(`UPDATE tickets SET status=$1,equipment_received=coalesce($2,equipment_received),result=coalesce($3,result),completed_at=CASE WHEN $1='completed' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN $1='cancelled' THEN now() ELSE cancelled_at END,updated_at=now() WHERE id=$4 RETURNING status`,[body.data.status,received??null,body.data.result??null,p.data.id]);
   await history(p.data.id,a.id,"status_changed",t.status,body.data.status,{equipmentReceived:received??null});
   await notify(t.created_by,p.data.id,"ticket_status",`Заявка: ${statusLabels[body.data.status]}`);
