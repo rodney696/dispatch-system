@@ -62,6 +62,6 @@ test("first-run administrator can secure the account and create a staff invitati
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.4\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF")
   });
-  await expect(objectCard.getByRole("link", { name: "object-plan.pdf" })).toBeVisible();
+  await expect(objectCard.getByRole("link", { name: "object-plan.pdf", exact: true })).toBeVisible();
 
 });
