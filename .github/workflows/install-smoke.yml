@@ -20,13 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run one-command installer
-        run: sudo bash install.sh
+        run: sudo env HTTP_PORT=18080 HTTPS_PORT=18443 bash install.sh
       - name: Verify application and backup timer
         run: |
           sudo systemctl is-enabled --quiet dispatch-backup.timer
           sudo systemctl is-active --quiet dispatch-backup.timer
-          curl -fsS http://127.0.0.1/health/ready
-          curl -fsS http://127.0.0.1/ >/dev/null
+          curl -fsS http://127.0.0.1:18080/health/ready
+          curl -fsS http://127.0.0.1:18080/ >/dev/null
           sudo docker compose -f /opt/dispatch-system/docker-compose.yml ps
       - name: Clean up test installation
         if: always()
