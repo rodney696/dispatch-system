@@ -7,6 +7,14 @@ log() { printf '\n[dispatch] %s\n' "$*"; }
 fail() { printf '\n[dispatch] ОШИБКА: %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || fail "Запустите установщик от root: curl ... | sudo bash"
+
+HTTP_PORT="${HTTP_PORT:-80}"
+HTTPS_PORT="${HTTPS_PORT:-443}"
+for port in "$HTTP_PORT" "$HTTPS_PORT"; do
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 )) || fail "Некорректный внешний порт: $port"
+done
+[[ "$HTTP_PORT" != "$HTTPS_PORT" ]] || fail "HTTP_PORT и HTTPS_PORT должны отличаться."
+export HTTP_PORT HTTPS_PORT
 command -v apt-get >/dev/null 2>&1 || fail "Поддерживаются только Ubuntu и Debian."
 [[ -r /etc/os-release ]] || fail "Не удалось определить операционную систему."
 . /etc/os-release
@@ -93,7 +101,7 @@ docker compose up -d --force-recreate caddy
 log "Ожидание готовности API"
 READY=0
 for attempt in $(seq 1 60); do
-  if curl -fsS http://127.0.0.1/health/ready >/dev/null; then READY=1; break; fi
+  if curl -fsS "http://127.0.0.1:${HTTP_PORT}/health/ready" >/dev/null; then READY=1; break; fi
   sleep 3
 done
 [[ "$READY" -eq 1 ]] || {
@@ -109,8 +117,9 @@ systemctl daemon-reload
 systemctl enable --now dispatch-backup.timer
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow 80/tcp >/dev/null || true
-  ufw allow 443/tcp >/dev/null || true
+  ufw allow "${HTTP_PORT}/tcp" >/dev/null || true
+  ufw allow "${HTTPS_PORT}/tcp" >/dev/null || true
+  ufw allow "${HTTPS_PORT}/udp" >/dev/null || true
 fi
 
 IP="$(hostname -I | awk '{print $1}')"
