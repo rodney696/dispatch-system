@@ -238,6 +238,10 @@ describe("initial administrator authentication", () => {
     });
     expect(created.statusCode).toBe(201);
     testTicketId = created.json().ticket.id;
+    const freeDashboard=await app.inject({method:"GET",url:"/api/dashboard/summary",headers:{cookie:employeeCookie}});
+    expect(freeDashboard.statusCode).toBe(200);
+    expect(freeDashboard.json().counts.new).toBe(1);
+    expect(freeDashboard.json().recent[0].id).toBe(testTicketId);
     const free = await app.inject({ method: "GET", url: "/api/tickets?scope=free", headers: { cookie: employeeCookie } });
     expect(free.statusCode).toBe(200);
     expect(free.json().tickets.some((t: {id:string}) => t.id === testTicketId)).toBe(true);
