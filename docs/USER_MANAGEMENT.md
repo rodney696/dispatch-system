@@ -22,4 +22,4 @@ Mutating role-protected endpoints require a valid session and CSRF token. Sessio
 
 ## Remaining work
 
-Password reset for an already activated account, session management UI, audit log viewer, and finer-grained permissions are scheduled for later stages.
+An administrator can reset an active user's password to a one-time temporary password (the next login requires a change) or separately revoke all active sessions without changing the password. Blocking an account, changing its role, and resetting its password also revoke its active sessions. A dedicated audit log viewer and finer-grained permissions are scheduled for later stages.
