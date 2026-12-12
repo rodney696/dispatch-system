@@ -4,6 +4,7 @@ import cookie from "@fastify/cookie";
 import { initializeDatabase, pool } from "../src/infrastructure/database.js";
 import { registerAuthRoutes } from "../src/modules/auth/routes.js";
 import { registerUserRoutes } from "../src/modules/users/routes.js";
+import { registerClientObjectRoutes } from "../src/modules/clients/routes.js";
 
 const app = Fastify();
 let sessionCookie = "";
@@ -17,6 +18,7 @@ beforeAll(async () => {
   await app.register(cookie);
   await registerAuthRoutes(app);
   await registerUserRoutes(app);
+  await registerClientObjectRoutes(app);
   await app.ready();
 });
 
@@ -169,6 +171,35 @@ describe("initial administrator authentication", () => {
       payload: { role: "admin" }
     });
     expect(promotion.statusCode).toBe(403);
+  });
+
+  it("creates and searches clients and objects", async () => {
+    const clientResponse = await app.inject({
+      method: "POST", url: "/api/clients",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { type: "organization", name: "Test Organization", phone: "+37120000001" }
+    });
+    expect(clientResponse.statusCode).toBe(201);
+    const clientId = clientResponse.json().client.id;
+    const contactResponse = await app.inject({
+      method: "POST", url: `/api/clients/${clientId}/contacts`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { fullName: "Contact Person", position: "Engineer" }
+    });
+    expect(contactResponse.statusCode).toBe(201);
+    const objectResponse = await app.inject({
+      method: "POST", url: "/api/objects",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { clientId, name: "Office 1", address: "Riga, Test Street 10", notes: "Entry notes" }
+    });
+    expect(objectResponse.statusCode).toBe(201);
+    const details = await app.inject({ method: "GET", url: `/api/clients/${clientId}`, headers: { cookie: sessionCookie } });
+    expect(details.statusCode).toBe(200);
+    expect(details.json().contacts).toHaveLength(1);
+    expect(details.json().objects).toHaveLength(1);
+    const search = await app.inject({ method: "GET", url: "/api/objects?search=Test", headers: { cookie: sessionCookie } });
+    expect(search.statusCode).toBe(200);
+    expect(search.json().objects).toHaveLength(1);
   });
 
   it("revokes the session on logout", async () => {
