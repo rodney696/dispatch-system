@@ -7,6 +7,7 @@ Independent dispatch and field-service management application for maintenance te
 - Customers do not need accounts.
 - Dispatchers register requests; employees claim available work themselves.
 - Roles: administrator, manager, dispatcher, employee.
+- Self-service profile and password settings for every role.
 - First launch is IP-first: sign in with the initial `admin / admin` account and change the password immediately.
 - A domain and HTTPS can be configured later from the application.
 - No warehouse, finance, or unrelated optional modules in the first release.
@@ -36,7 +37,7 @@ The runtime baseline is Node.js 24, PostgreSQL 18, Docker Compose, and Caddy 2.
 
 The first implementation includes authentication and role-based access, employee invitations, customer and object records, ticket creation and self-claim, status changes, transfers, comments, notifications, attachments, branding settings, domain configuration through Caddy, and automated database backups.
 
-The main branch has passing TypeScript checks, frontend/API builds, API integration tests (including concurrent ticket claim, status and transfer checks), Chromium first-run and phone-sized navigation browser tests, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has passed clean-install and in-place update rehearsals on Ubuntu 22.04 and 24.04. Debian 12 and 13 installation and update rehearsals also pass with systemd running as PID 1 in privileged Debian containers, including the real backup timer/service and pre-update backup checks. These tests use the CI runner Docker socket and are stronger than a systemd stub, but they still do not replace a rehearsal on dedicated native Debian hosts.
+The main branch has passing TypeScript checks, frontend/API builds, API integration tests (including concurrent ticket claim, status and transfer checks, plus administrator/employee profile access and CSRF protection), Chromium first-run, phone-sized navigation/profile editing and 320px horizontal-overflow browser tests, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has passed clean-install and in-place update rehearsals on Ubuntu 22.04 and 24.04. Debian 12 and 13 installation and update rehearsals also pass with systemd running as PID 1 in privileged Debian containers, including the real backup timer/service and pre-update backup checks. These tests use the CI runner Docker socket and are stronger than a systemd stub, but they still do not replace a rehearsal on dedicated native Debian hosts.
 
 The remaining release checks are a native Debian 12/13 installation/update rehearsal, real HTTPS certificate issuance and renewal using a configured public domain, and final visual review on physical iPhone and Android devices. The project is in release preparation and is not yet declared production-ready.
 
