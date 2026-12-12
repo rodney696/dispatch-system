@@ -36,7 +36,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(d.contactId){const contact=await pool.query("SELECT 1 FROM client_contacts WHERE id=$1 AND client_id=$2",[d.contactId,d.clientId]);if(!contact.rowCount)return reply.code(400).send({error:"contact_not_found"});}
   const result=await pool.query(`INSERT INTO tickets(client_id,object_id,contact_id,source,priority,description,dispatcher_comment,created_by,equipment_required) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,ticket_number AS "ticketNumber",status,created_at AS "createdAt"`,[d.clientId,d.objectId,d.contactId??null,d.source,d.priority,d.description,d.dispatcherComment??null,a.id,d.equipmentRequired]);
   const t=result.rows[0];await history(t.id,a.id,"created",null,"new",{ticketNumber:t.ticketNumber});
-  const employees=await pool.query("SELECT id FROM users WHERE role IN ('admin','manager','dispatcher') AND is_active=true AND id<>$1",[a.id]);
+  const employees=await pool.query("SELECT id FROM users WHERE role IN ('admin','manager','dispatcher','employee') AND is_active=true AND id<>$1",[a.id]);
   for(const u of employees.rows)await notify(u.id,t.id,"ticket_created",`Новая заявка №${t.ticketNumber}`,d.description.slice(0,160));
   return reply.code(201).send({ticket:t});
  });
