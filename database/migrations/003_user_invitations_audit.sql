@@ -13,6 +13,10 @@ CREATE INDEX IF NOT EXISTS user_invitations_user_active_idx
   ON user_invitations(user_id, expires_at)
   WHERE accepted_at IS NULL AND revoked_at IS NULL;
 
+CREATE UNIQUE INDEX IF NOT EXISTS user_invitations_one_pending_per_user_idx
+  ON user_invitations(user_id)
+  WHERE accepted_at IS NULL AND revoked_at IS NULL;
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
