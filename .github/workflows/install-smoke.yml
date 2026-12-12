@@ -3,6 +3,12 @@ name: clean-install-smoke
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/install-smoke.yml"
+      - "install.sh"
+      - "docker-compose.yml"
   workflow_dispatch:
 
 permissions:
@@ -10,6 +16,7 @@ permissions:
 
 jobs:
   install:
+    if: github.event_name != 'pull_request'
     name: Fresh install on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -42,3 +49,50 @@ jobs:
           sudo systemctl disable --now dispatch-backup.timer || true
           sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
           sudo rm -rf /var/backups/dispatch-system
+
+  debian-container:
+    name: Debian ${{ matrix.debian }} install smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: ["12", "13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install using Debian userspace and the runner Docker daemon
+        run: |
+          sudo docker run --rm --network host \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v /opt:/opt \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            -e HTTP_PORT=18080 \
+            -e HTTPS_PORT=18443 \
+            debian:${{ matrix.debian }} bash -euxo pipefail -c "$(cat <<'CONTAINER_SCRIPT'
+          mkdir -p /etc/systemd/system
+          cat > /usr/local/bin/systemctl <<'SYSTEMCTL'
+          #!/bin/sh
+          echo "$*" >> /tmp/systemctl-smoke.log
+          exit 0
+          SYSTEMCTL
+          chmod +x /usr/local/bin/systemctl
+          cat > /usr/sbin/policy-rc.d <<'POLICY'
+          #!/bin/sh
+          exit 101
+          POLICY
+          chmod +x /usr/sbin/policy-rc.d
+          bash /workspace/install.sh
+          test -s /opt/dispatch-system/.env
+          grep -q '^HTTP_PORT=18080$' /opt/dispatch-system/.env
+          grep -q '^HTTPS_PORT=18443$' /opt/dispatch-system/.env
+          grep -q 'enable --now dispatch-backup.timer' /tmp/systemctl-smoke.log
+          curl -fsS "http://127.0.0.1:${HTTP_PORT}/health/ready" >/dev/null
+          curl -fsS "http://127.0.0.1:${HTTP_PORT}/" >/dev/null
+          docker compose -f /opt/dispatch-system/docker-compose.yml ps
+          CONTAINER_SCRIPT
+          )"
+      - name: Clean up Debian test deployment
+        if: always()
+        run: |
+          sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
+          sudo rm -rf /opt/dispatch-system /var/backups/dispatch-system
