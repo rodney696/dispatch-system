@@ -157,6 +157,31 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     return { user: updated.rows[0] };
   });
 
+  app.post("/api/users/:id/reset-password", { preHandler: requireRoles("admin") }, async (request, reply) => {
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "invalid_input" });
+    const actor = actorOf(request);
+    if (actor.id === params.data.id) return reply.code(400).send({ error: "cannot_reset_own_password" });
+    const target = await pool.query<{ role: Role; is_active: boolean }>(
+      "SELECT role,is_active FROM users WHERE id=$1", [params.data.id]
+    );
+    if (!target.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    if (!target.rows[0]!.is_active) return reply.code(409).send({ error: "user_not_active" });
+
+    const temporaryPassword = randomBytes(12).toString("base64url");
+    const passwordHash = await bcrypt.hash(temporaryPassword, 12);
+    await pool.query(
+      "UPDATE users SET password_hash=$1,must_change_password=true,updated_at=now() WHERE id=$2",
+      [passwordHash, params.data.id]
+    );
+    await pool.query(
+      "UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
+      [params.data.id]
+    );
+    await audit(actor.id, "user.password_reset", params.data.id);
+    return { temporaryPassword, mustChangePassword: true };
+  });
+
   app.post("/api/users/:id/invitation", { preHandler: requireRoles("admin", "manager") }, async (request, reply) => {
     const params = paramsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: "invalid_input" });
