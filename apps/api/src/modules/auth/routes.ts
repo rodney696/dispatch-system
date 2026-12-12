@@ -94,7 +94,66 @@ async function requireSession(request: FastifyRequest, reply: FastifyReply): Pro
   (request as FastifyRequest & { authSession: SessionRow }).authSession = session;
 }
 
+
+export function requireRoles(...roles: SessionUser["role"][]) {
+  return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    await requireSession(request, reply);
+    if (reply.sent) return;
+    const session = (request as FastifyRequest & { authSession: SessionRow }).authSession;
+    if (!roles.includes(session.role)) {
+      await reply.code(403).send({ error: "forbidden" });
+    }
+  };
+}
+
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
+
+  app.post("/api/auth/activate", async (request, reply) => {
+    const activationSchema = z.object({
+      code: z.string().min(20).max(200),
+      password: z.string().min(1).max(200),
+      repeatPassword: z.string().min(1).max(200)
+    });
+    const parsed = activationSchema.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_input" });
+    if (parsed.data.password !== parsed.data.repeatPassword) {
+      return reply.code(400).send({ error: "passwords_do_not_match" });
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const invitation = await client.query<{ id: string; user_id: string }>(
+        `SELECT id, user_id FROM user_invitations
+          WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+            AND expires_at > now() FOR UPDATE`,
+        [digest(parsed.data.code)]
+      );
+      const row = invitation.rows[0];
+      if (!row) {
+        await client.query("ROLLBACK");
+        return reply.code(400).send({ error: "activation_code_invalid_or_expired" });
+      }
+      const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+      await client.query(
+        "UPDATE users SET password_hash = $1, is_active = true, must_change_password = false, updated_at = now() WHERE id = $2",
+        [passwordHash, row.user_id]
+      );
+      await client.query("UPDATE user_invitations SET accepted_at = now() WHERE id = $1", [row.id]);
+      await client.query(
+        "INSERT INTO audit_log(actor_user_id, action, entity_type, entity_id) VALUES ($1, 'user.activated', 'user', $2)",
+        [row.user_id, row.user_id]
+      );
+      await client.query("COMMIT");
+      return { success: true };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
   app.post("/api/auth/login", async (request, reply) => {
     const parsed = loginSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid_input" });
