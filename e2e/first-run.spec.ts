@@ -64,6 +64,22 @@ test("first-run administrator can secure the account and create a staff invitati
     data: { clientId, name: "E2E Office", address: "Test Avenue 10" }
   });
   expect(objectResponse.ok()).toBeTruthy();
+  const objectId = (await objectResponse.json()).object.id as string;
+  const responsibleResponse = await page.request.post(`http://127.0.0.1:18080/api/objects/${objectId}/contacts`, {
+    headers: { "x-csrf-token": csrfToken },
+    data: { fullName: "Иванов Иван Иванович", position: "Главный инженер", phone: "+7 900 000-00-01", isPrimary: true }
+  });
+  expect(responsibleResponse.ok()).toBeTruthy();
+  const contactsResponse = await page.request.get(`http://127.0.0.1:18080/api/objects/${objectId}/contacts`);
+  expect(contactsResponse.ok()).toBeTruthy();
+  const contacts = (await contactsResponse.json()).contacts as Array<{ fullName: string; isPrimary: boolean }>;
+  expect(contacts).toHaveLength(1);
+  expect(contacts[0]).toMatchObject({ fullName: "Иванов Иван Иванович", isPrimary: true });
+
+  await page.getByRole("button", { name: "Клиенты", exact: true }).click();
+  await page.locator(".directory-row").filter({ hasText: "E2E Service Client" }).click();
+  await expect(page.getByText("Объекты клиента")).toBeVisible();
+  await expect(page.getByText("Иванов Иван Иванович")).toBeVisible();
 
   await page.getByRole("button", { name: "Объекты", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Объекты", exact: true })).toBeVisible();
