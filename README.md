@@ -38,7 +38,7 @@ The first implementation includes authentication and role-based access, employee
 
 The main branch has passing TypeScript checks, frontend/API builds, API integration tests (including concurrent ticket claim, status and transfer checks, administrator/employee profile access and CSRF protection), Chromium first-run, phone-sized navigation and profile-edit browser tests, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has passed clean-install and in-place update rehearsals on Ubuntu 22.04 and 24.04. Debian 12 and 13 installation and update rehearsals also pass with systemd running as PID 1 in privileged Debian containers, including the real backup timer/service and pre-update backup checks. These tests use the CI runner Docker socket and are stronger than a systemd stub, but they still do not replace a rehearsal on dedicated native Debian hosts.
 
-The remaining release checks are a native Debian 12/13 installation/update rehearsal, real HTTPS certificate issuance and renewal using a configured public domain, and final visual review on physical iPhone and Android devices. The project is in release preparation and is not yet declared production-ready.
+The remaining release checks are a final dedicated Debian 12/13 host rehearsal with its own Docker daemon, real HTTPS certificate issuance and renewal using a configured public domain, and final visual review on physical iPhone and Android devices. The project is in release preparation and is not yet declared production-ready.
 
 ## Initial deployment goal
 
