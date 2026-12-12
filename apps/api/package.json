@@ -15,7 +15,9 @@
     "@fastify/helmet": "^13.0.2",
     "fastify": "^5.6.1",
     "pg": "^8.16.3",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "@fastify/cookie": "^11.0.2",
+    "bcryptjs": "^3.0.2"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
