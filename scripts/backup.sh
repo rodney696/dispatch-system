@@ -17,4 +17,5 @@ umask 077
 docker compose exec -T db pg_dump -U dispatch -d dispatch -Fc > "$TARGET"
 test -s "$TARGET"
 chmod 600 "$TARGET"
+find "$DEST" -maxdepth 1 -type f -name "*.dump" -mtime +14 -delete
 echo "Резервная копия создана: $TARGET"
