@@ -45,7 +45,7 @@ Verified in GitHub Actions:
 
 ## Remaining release gate
 
-- Run a native clean-install and update rehearsal on dedicated Debian 12/13 hosts with systemd. The current Debian checks validate Debian userspace and Docker operation, but systemd is stubbed in those container tests.
+- Run a final clean-install and update rehearsal on a dedicated Debian 12/13 host with its own local Docker daemon. CI already verifies real systemd as PID 1 inside Debian 12/13 containers, including the backup service, timer, and update path, but the Docker daemon is shared from the CI host.
 - Verify automatic HTTPS certificate issuance and renewal with a real domain whose DNS points to the target server and whose inbound ports 80/443 are reachable.
 - Perform a final visual review on actual iPhone and Android devices, including long ticket descriptions, attachments, and small-screen keyboard behavior.
 
