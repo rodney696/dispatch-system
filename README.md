@@ -34,9 +34,11 @@ The runtime baseline is Node.js 24, PostgreSQL 18, Docker Compose, and Caddy 2.
 
 ## Development status
 
-The first implementation now includes authentication and role-based access, employee invitations, customer and object records, ticket creation and self-claim, status changes, transfers, comments, notifications, attachments, branding settings, domain configuration through Caddy, and automated database backups.
+The first implementation includes authentication and role-based access, employee invitations, customer and object records, ticket creation and self-claim, status changes, transfers, comments, notifications, attachments, branding settings, domain configuration through Caddy, and automated database backups.
 
-The application is in final release preparation and is not yet declared production-ready. The main-branch CI has passed TypeScript checks, frontend/API builds, API integration tests (including ticket claim, equipment receipt, employee transfer, and completion), a Chromium first-run browser workflow, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has passed clean-install and in-place update rehearsals on Ubuntu 22.04 and 24.04, including verification of the daily backup timer and a non-empty pre-update database dump. Remaining release checks: clean Debian 12/13 installation and real HTTPS certificate issuance with a DNS name pointing to the target server.
+The main branch has passing TypeScript checks, frontend/API builds, API integration tests (including concurrent ticket claim, status and transfer checks), Chromium first-run and phone-sized navigation browser tests, Docker/Caddy validation, container health checks, and a real database backup/restore cycle. The one-command installer has passed clean-install and in-place update rehearsals on Ubuntu 22.04 and 24.04. Debian 12 and 13 userspace smoke tests also pass, but those container checks stub systemd and do not replace a native Debian host rehearsal.
+
+The remaining release checks are a native Debian 12/13 installation/update rehearsal, real HTTPS certificate issuance and renewal using a configured public domain, and final visual review on physical iPhone and Android devices. The project is in release preparation and is not yet declared production-ready.
 
 ## Initial deployment goal
 
