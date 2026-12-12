@@ -100,7 +100,16 @@ export async function registerClientObjectRoutes(app: FastifyInstance): Promise<
     if(!client.rowCount)return reply.code(404).send({error:"client_not_found"});
     const [contacts,objects]=await Promise.all([
       pool.query(`SELECT id,full_name AS "fullName",position,phone,email,notes,created_at AS "createdAt" FROM client_contacts WHERE client_id=$1 ORDER BY full_name`,[params.data.id]),
-      pool.query(`SELECT id,name,address,entrance,floor,notes,is_active AS "isActive",created_at AS "createdAt" FROM service_objects WHERE client_id=$1 ORDER BY name`,[params.data.id])
+      pool.query(
+        `SELECT o.id,o.name,o.address,o.entrance,o.floor,o.notes,o.is_active AS "isActive",o.created_at AS "createdAt",
+                COALESCE(json_agg(json_build_object(
+                  'id',oc.id,'fullName',oc.full_name,'position',oc.position,'phone',oc.phone,
+                  'secondaryPhone',oc.secondary_phone,'email',oc.email,'notes',oc.notes,'isPrimary',oc.is_primary
+                ) ORDER BY oc.is_primary DESC,oc.full_name) FILTER (WHERE oc.id IS NOT NULL),'[]'::json) AS contacts
+           FROM service_objects o LEFT JOIN object_contacts oc ON oc.object_id=o.id
+          WHERE o.client_id=$1 GROUP BY o.id ORDER BY o.name`,
+        [params.data.id]
+      )
     ]);
     return {client:client.rows[0],contacts:contacts.rows,objects:objects.rows};
   });
