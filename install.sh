@@ -77,6 +77,8 @@ else
 fi
 
 cd "$INSTALL_DIR"
+install -d -m 0755 "$INSTALL_DIR/data/caddy"
+if [[ ! -f "$INSTALL_DIR/data/caddy/Caddyfile" ]]; then install -m 0644 "$INSTALL_DIR/deploy/caddy/Caddyfile" "$INSTALL_DIR/data/caddy/Caddyfile"; fi
 if [[ ! -f .env ]]; then
   DB_PASSWORD="$(openssl rand -hex 32)"
   umask 077
