@@ -77,20 +77,20 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: "invalid_profile" });
     }
     const actor = actorOf(request);
-    const columns: Record<string, string> = {
-      firstName: "first_name", lastName: "last_name", phone: "phone"
-    };
-    const values: unknown[] = [];
-    const sets: string[] = [];
-    for (const [key, value] of Object.entries(parsed.data)) {
-      values.push(value);
-      sets.push(`${columns[key]}=${values.length}`);
-    }
-    values.push(actor.id);
     const updated = await pool.query(
-      `UPDATE users SET ${sets.join(",")},updated_at=now() WHERE id=${values.length} AND is_active=true
+      `UPDATE users SET
+         first_name=CASE WHEN $1::boolean THEN $2 ELSE first_name END,
+         last_name=CASE WHEN $3::boolean THEN $4 ELSE last_name END,
+         phone=CASE WHEN $5::boolean THEN $6 ELSE phone END,
+         updated_at=now()
+       WHERE id=$7 AND is_active=true
        RETURNING id,username,first_name AS "firstName",last_name AS "lastName",phone,role`,
-      values
+      [
+        Object.hasOwn(parsed.data, "firstName"), parsed.data.firstName ?? null,
+        Object.hasOwn(parsed.data, "lastName"), parsed.data.lastName ?? null,
+        Object.hasOwn(parsed.data, "phone"), parsed.data.phone ?? null,
+        actor.id
+      ]
     );
     if (!updated.rowCount) return reply.code(404).send({ error: "user_not_found" });
     await audit(actor.id, "user.profile_updated", actor.id, {
