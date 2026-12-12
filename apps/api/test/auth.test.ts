@@ -418,6 +418,23 @@ describe("initial administrator authentication", () => {
     });
     expect(temporaryLogin.statusCode).toBe(200);
     expect(temporaryLogin.json().passwordChangeRequired).toBe(true);
+    const temporaryCookieHeader = temporaryLogin.headers["set-cookie"];
+    const temporaryCookie = (Array.isArray(temporaryCookieHeader) ? temporaryCookieHeader[0] : temporaryCookieHeader ?? "").split(";")[0] ?? "";
+    const employeeRevoke = await app.inject({
+      method: "POST", url: `/api/users/${secondUser.json().user.id}/revoke-sessions`,
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }
+    });
+    expect(employeeRevoke.statusCode).toBe(403);
+    const revoke = await app.inject({
+      method: "POST", url: `/api/users/${secondUser.json().user.id}/revoke-sessions`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }
+    });
+    expect(revoke.statusCode).toBe(200);
+    expect(revoke.json().revokedSessions).toBeGreaterThan(0);
+    const revokedAfterDirectAction = await app.inject({
+      method: "GET", url: "/api/auth/me", headers: { cookie: temporaryCookie }
+    });
+    expect(revokedAfterDirectAction.statusCode).toBe(401);
 
   });
 
