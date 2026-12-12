@@ -121,9 +121,9 @@ jobs:
             debian:${{ matrix.debian }} bash -lc '
               set -e
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv ca-certificates curl
               printf "#!/bin/sh\nexit 101\n" > /usr/sbin/policy-rc.d
               chmod +x /usr/sbin/policy-rc.d
+              DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv ca-certificates curl
               mkdir -p /etc/systemd/system
               printf "%s\\n" "[Unit]" "Description=Use the GitHub runner Docker daemon socket" "[Service]" "Type=oneshot" "ExecStart=/bin/true" "RemainAfterExit=yes" "[Install]" "WantedBy=multi-user.target" > /etc/systemd/system/docker.service
               exec /sbin/init
