@@ -119,7 +119,8 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     );
     const target = targetResult.rows[0];
     if (!target) return reply.code(404).send({ error: "user_not_found" });
-    if (actor.role === "manager" && ["admin", "manager"].includes(target.role)) {
+    if (actor.role === "manager" && (["admin", "manager"].includes(target.role) ||
+        (parsed.data.role !== undefined && ["admin", "manager"].includes(parsed.data.role)))) {
       return reply.code(403).send({ error: "role_not_allowed" });
     }
     if (actor.id === params.data.id && parsed.data.isActive === false) {
