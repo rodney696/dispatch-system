@@ -449,6 +449,21 @@ describe("initial administrator authentication", () => {
     expect(formerNotifications.json().notifications.some((item: { kind: string }) => item.kind === "transfer_accepted")).toBe(true);
   });
 
+  it("serializes concurrent terminal ticket updates", async () => {
+    const created = await app.inject({ method: "POST", url: "/api/tickets", headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }, payload: { clientId: testClientId, objectId: testObjectId, source: "phone", description: "Concurrent update check" } });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().ticket.id;
+    const claim = await app.inject({ method: "POST", url: `/api/tickets/${id}/claim`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf } });
+    expect(claim.statusCode).toBe(200);
+    const start = await app.inject({ method: "POST", url: `/api/tickets/${id}/status`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }, payload: { status: "in_progress" } });
+    expect(start.statusCode).toBe(200);
+    const results = await Promise.all([
+      app.inject({ method: "POST", url: `/api/tickets/${id}/status`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }, payload: { status: "completed", result: "Finished" } }),
+      app.inject({ method: "POST", url: `/api/tickets/${id}/status`, headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }, payload: { status: "cancelled" } })
+    ]);
+    expect(results.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+  });
+
   it("revokes the session on logout", async () => {
     const response = await app.inject({
       method: "POST",
