@@ -272,6 +272,43 @@ describe("initial administrator authentication", () => {
     expect(dashboard.json().recent[0].id).toBe(testTicketId);
     expect(dashboard.json().teamCount).toBeNull();
 
+    const secondUser = await app.inject({
+      method: "POST", url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Олег", lastName: "Проверка", role: "employee" }
+    });
+    expect(secondUser.statusCode).toBe(201);
+    const secondActivation = await app.inject({
+      method: "POST", url: "/api/auth/activate",
+      payload: { code: secondUser.json().activationCode, password: "second-pass", repeatPassword: "second-pass" }
+    });
+    expect(secondActivation.statusCode).toBe(200);
+    const secondLogin = await app.inject({
+      method: "POST", url: "/api/auth/login",
+      payload: { username: secondUser.json().user.username, password: "second-pass" }
+    });
+    expect(secondLogin.statusCode).toBe(200);
+    const secondCookieHeader = secondLogin.headers["set-cookie"];
+    const secondCookie = (Array.isArray(secondCookieHeader) ? secondCookieHeader[0] : secondCookieHeader ?? "").split(";")[0] ?? "";
+    const secondCsrf = secondLogin.json().csrfToken;
+
+    const privateTicket = await app.inject({
+      method: "GET", url: `/api/tickets/${testTicketId}`,
+      headers: { cookie: secondCookie }
+    });
+    expect(privateTicket.statusCode).toBe(403);
+    const privateAttachment = await app.inject({
+      method: "GET", url: `/api/attachments/${attachmentId}`,
+      headers: { cookie: secondCookie }
+    });
+    expect(privateAttachment.statusCode).toBe(403);
+    const unauthorizedUpload = await app.inject({
+      method: "POST", url: `/api/tickets/${testTicketId}/attachments`,
+      headers: { cookie: secondCookie, "x-csrf-token": secondCsrf },
+      payload: { fileName: "unauthorized.png", mimeType: "image/png", dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p+0AAAAASUVORK5CYII=" }
+    });
+    expect(unauthorizedUpload.statusCode).toBe(403);
+
   });
 
   it("records ticket comments and prevents unauthorized employee status changes", async () => {
