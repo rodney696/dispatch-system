@@ -99,6 +99,43 @@ describe("initial administrator authentication", () => {
   });
 
 
+  it("lets a signed-in administrator update only their own profile with CSRF protection", async () => {
+    const current = await app.inject({
+      method: "GET",
+      url: "/api/profile",
+      headers: { cookie: sessionCookie }
+    });
+    expect(current.statusCode).toBe(200);
+    expect(current.json().profile.username).toBe("admin");
+    expect(current.json().profile.role).toBe("admin");
+
+    const missingCsrf = await app.inject({
+      method: "PATCH",
+      url: "/api/profile",
+      headers: { cookie: sessionCookie },
+      payload: { phone: "+37120000000" }
+    });
+    expect(missingCsrf.statusCode).toBe(403);
+
+    const privilegeChange = await app.inject({
+      method: "PATCH",
+      url: "/api/profile",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { role: "employee" }
+    });
+    expect(privilegeChange.statusCode).toBe(400);
+
+    const saved = await app.inject({
+      method: "PATCH",
+      url: "/api/profile",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Системный", lastName: "Администратор", phone: "+37120000000" }
+    });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().profile.phone).toBe("+37120000000");
+    expect(saved.json().profile.role).toBe("admin");
+  });
+
   it("serves public branding and protects admin settings with CSRF", async () => {
     const publicSettings=await app.inject({method:"GET",url:"/api/settings/public"});
     expect(publicSettings.statusCode).toBe(200);
@@ -149,6 +186,23 @@ describe("initial administrator authentication", () => {
     employeeCsrf = login.json().csrfToken;
     const users = await app.inject({ method: "GET", url: "/api/users", headers: { cookie: employeeCookie } });
     expect(users.statusCode).toBe(403);
+
+    const ownProfile = await app.inject({
+      method: "GET",
+      url: "/api/profile",
+      headers: { cookie: employeeCookie }
+    });
+    expect(ownProfile.statusCode).toBe(200);
+    expect(ownProfile.json().profile.role).toBe("employee");
+
+    const savedProfile = await app.inject({
+      method: "PATCH",
+      url: "/api/profile",
+      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+      payload: { phone: "+37121111111" }
+    });
+    expect(savedProfile.statusCode).toBe(200);
+    expect(savedProfile.json().profile.phone).toBe("+37121111111");
   });
 
 
