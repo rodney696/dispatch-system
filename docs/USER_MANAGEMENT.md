@@ -20,6 +20,10 @@ The activation token is shown only in the creation/resend response. It must be d
 
 Mutating role-protected endpoints require a valid session and CSRF token. Sessions are revoked when an account is blocked or its role changes. The final active administrator cannot be disabled or demoted, and an administrator cannot disable their own account.
 
-## Remaining work
+## Administrator account controls
 
-An administrator can reset an active user's password to a one-time temporary password (the next login requires a change) or separately revoke all active sessions without changing the password. Blocking an account, changing its role, and resetting its password also revoke its active sessions. A dedicated audit log viewer and finer-grained permissions are scheduled for later stages.
+- Reset an active user's password to a one-time temporary password; the next login requires a password change.
+- Revoke all active sessions separately without changing the user's password.
+- Blocking an account, changing its role, and resetting its password also revoke its active sessions.
+
+A dedicated audit log viewer and finer-grained permissions are scheduled for later stages.
