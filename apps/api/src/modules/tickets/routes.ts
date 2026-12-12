@@ -40,7 +40,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
       OR ($5='all' AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))))
    AND ($3::text IS NULL OR t.status=$3) AND ($4='' OR t.description ILIKE '%'||$4||'%' OR c.name ILIKE '%'||$4||'%' OR o.name ILIKE '%'||$4||'%' OR t.ticket_number::text ILIKE '%'||$4||'%')
    ORDER BY CASE WHEN t.status='new' THEN 0 ELSE 1 END,t.created_at DESC LIMIT 200`,
-   [mine,a.id,q.data.status??null,q.data.search,q.data.scope]);
+   [mine,a.id,q.data.status||null,q.data.search,q.data.scope]);
   return {tickets:result.rows};
  });
  app.post("/api/tickets",staff,async(req,reply)=>{
