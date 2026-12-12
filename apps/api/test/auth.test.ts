@@ -245,10 +245,10 @@ describe("initial administrator authentication", () => {
     expect(claim.statusCode).toBe(200);
     const duplicate = await app.inject({ method: "POST", url: `/api/tickets/${testTicketId}/claim`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf } });
     expect(duplicate.statusCode).toBe(409);
-    const upload=await app.inject({method:"POST",url:`/api/tickets/\${testTicketId}/attachments`,headers:{cookie:employeeCookie,"x-csrf-token":employeeCsrf},payload:{fileName:"site-photo.png",mimeType:"image/png",dataBase64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p+0AAAAASUVORK5CYII="}});
+    const upload=await app.inject({method:"POST",url:`/api/tickets/${testTicketId}/attachments`,headers:{cookie:employeeCookie,"x-csrf-token":employeeCsrf},payload:{fileName:"site-photo.png",mimeType:"image/png",dataBase64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p+0AAAAASUVORK5CYII="}});
     expect(upload.statusCode).toBe(201);
     const attachmentId=upload.json().attachment.id;
-    const download=await app.inject({method:"GET",url:`/api/attachments/\${attachmentId}`,headers:{cookie:employeeCookie}});
+    const download=await app.inject({method:"GET",url:`/api/attachments/${attachmentId}`,headers:{cookie:employeeCookie}});
     expect(download.statusCode).toBe(200);
     expect(download.headers["content-type"]).toBe("image/png");
 
