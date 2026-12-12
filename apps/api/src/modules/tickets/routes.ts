@@ -13,6 +13,21 @@ async function notify(userId:string,ticketId:string,kind:string,title:string,bod
 export async function registerTicketRoutes(app:FastifyInstance){
  const staff={preHandler:requireRoles("admin","manager","dispatcher")};
  const signedIn={preHandler:requireRoles("admin","manager","dispatcher","employee")};
+ app.get("/api/dashboard/summary",signedIn,async(req)=>{
+  const a=actor(req),employee=a.role==="employee";
+  const [counts,recent,team,clients,objects]=await Promise.all([
+   pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE ($1::boolean=false OR assigned_to=$2) GROUP BY status`,[employee,a.id]),
+   pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",c.name AS "clientName",o.name AS "objectName",t.status,t.priority,t.created_at AS "createdAt",u.first_name||' '||u.last_name AS "assigneeName"
+    FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
+    WHERE ($1::boolean=false OR t.assigned_to=$2)
+    ORDER BY CASE WHEN t.status IN ('new','accepted','in_progress','waiting_equipment') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 8`,[employee,a.id]),
+   employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM users WHERE role='employee' AND is_active=true"),
+   employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM clients WHERE is_active=true"),
+   employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM service_objects WHERE is_active=true")
+  ]);
+  const byStatus=Object.fromEntries(counts.rows.map((row:{status:string;count:number})=>[row.status,row.count]));
+  return {counts:{total:Object.values(byStatus).reduce((sum,value)=>sum+Number(value),0),new:byStatus.new??0,accepted:byStatus.accepted??0,inProgress:byStatus.in_progress??0,waitingEquipment:byStatus.waiting_equipment??0,completed:byStatus.completed??0,cancelled:byStatus.cancelled??0},recent:recent.rows,teamCount:team.rows[0]?.count??null,clientsCount:clients.rows[0]?.count??null,objectsCount:objects.rows[0]?.count??null};
+ });
  app.get("/api/team/colleagues",signedIn,async(req)=>{const a=actor(req);const r=await pool.query('SELECT id,first_name AS "firstName",last_name AS "lastName" FROM users WHERE role=$2 AND is_active=true AND id<>$1 ORDER BY last_name,first_name',[a.id,"employee"]);return {colleagues:r.rows};});
  app.get("/api/tickets",signedIn,async(req,reply)=>{
   const q=z.object({scope:z.enum(["all","free","mine"]).default("all"),status:z.string().optional(),search:z.string().max(120).default("")}).safeParse(req.query);
