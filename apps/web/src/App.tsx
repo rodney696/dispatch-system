@@ -1,33 +1,37 @@
-import { useState } from "react";
-import { Activity, Bell, BriefcaseBusiness, ClipboardList, LayoutDashboard, Moon, Search, Settings, Sun, Users } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Activity, Bell, BriefcaseBusiness, CheckCircle2, ClipboardList, LayoutDashboard, LogOut, Moon, Search, Settings, Sun, Users } from "lucide-react";
 
-const nav = [
-  { label: "Обзор", icon: LayoutDashboard },
-  { label: "Заявки", icon: ClipboardList, count: "12" },
-  { label: "Клиенты и объекты", icon: BriefcaseBusiness },
-  { label: "Сотрудники", icon: Users }
-];
+type User = { id:string; username:string; firstName:string; lastName:string; role:"admin"|"manager"|"dispatcher"|"employee"; mustChangePassword:boolean };
+type AuthResponse = { user:User; csrfToken:string; passwordChangeRequired?:boolean };
+const roleLabels:Record<User["role"],string>={admin:"Администратор",manager:"Руководитель",dispatcher:"Диспетчер",employee:"Сотрудник"};
 
-export default function App() {
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  return (
-    <div className={`app-shell ${theme}`}>
-      <aside className="sidebar">
-        <div className="brand"><div className="brand-mark"><Activity size={21} /></div><div><strong>Диспетчерская</strong><span>Система обслуживания</span></div></div>
-        <div className="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-        <nav>{nav.map(({ label, icon: Icon, count }) => <button className={label === "Обзор" ? "nav-item active" : "nav-item"} key={label}><Icon size={18}/><span>{label}</span>{count && <small>{count}</small>}</button>)}</nav>
-        <div className="sidebar-bottom"><button className="nav-item"><Settings size={18}/><span>Настройки</span></button><div className="profile"><div className="avatar">А</div><div><strong>Администратор</strong><span>Полный доступ</span></div></div></div>
-      </aside>
-      <main className="main-area">
-        <header className="topbar"><div className="breadcrumb">Рабочее пространство <span>/</span> Обзор</div><div className="top-actions"><button className="icon-button" aria-label="Поиск"><Search size={18}/></button><button className="icon-button" aria-label="Уведомления"><Bell size={18}/></button><button className="icon-button" aria-label="Переключить тему" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>{theme === "light" ? <Moon size={18}/> : <Sun size={18}/>}</button></div></header>
-        <section className="page-content">
-          <div className="page-heading"><div><p className="eyebrow">ПОНЕДЕЛЬНИК · РАБОЧИЙ ОБЗОР</p><h1>Добро пожаловать</h1><p className="muted">Здесь будет собрана текущая работа диспетчерской.</p></div><button className="primary-button">＋ Создать заявку</button></div>
-          <div className="notice"><div className="notice-icon"><Activity size={20}/></div><div><strong>Основа системы создана</strong><p>Далее подключаются авторизация, база данных и полноценный рабочий процесс заявок.</p></div></div>
-          <div className="section-title"><h2>Состояние системы</h2><span>Предварительный интерфейс</span></div>
-          <div className="stat-grid"><article className="stat-card"><span>Новые заявки</span><strong>—</strong><small>Будут отображаться после подключения API</small></article><article className="stat-card"><span>В работе</span><strong>—</strong><small>Текущие задачи сотрудников</small></article><article className="stat-card"><span>Ожидают оборудования</span><strong>—</strong><small>Заявки с отметкой получения</small></article><article className="stat-card"><span>Свободные сотрудники</span><strong>—</strong><small>Доступность команды</small></article></div>
-          <div className="empty-panel"><div className="empty-icon"><ClipboardList size={23}/></div><h3>Рабочие заявки появятся здесь</h3><p>Сейчас это каркас интерфейса. Он не имитирует подключённые данные и не создаёт фиктивные заявки.</p></div>
-        </section>
-      </main>
-    </div>
-  );
+async function api<T>(url:string,init:RequestInit={}):Promise<T>{
+ const response=await fetch(url,{...init,credentials:"same-origin",headers:{"content-type":"application/json",...init.headers}});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok) throw new Error(typeof data.error==="string"?data.error:"request_failed");
+ return data as T;
+}
+
+function LoginScreen({onLogin}:{onLogin:(data:AuthResponse)=>void}){
+ const [username,setUsername]=useState("admin"),[password,setPassword]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ async function submit(event:FormEvent){event.preventDefault();setError("");setBusy(true);try{onLogin(await api<AuthResponse>("/api/auth/login",{method:"POST",body:JSON.stringify({username,password})}));}catch(e){setError(e instanceof Error&&e.message==="invalid_credentials"?"Неверный логин или пароль.":"Не удалось выполнить вход. Проверьте соединение и попробуйте ещё раз.");}finally{setBusy(false);}}
+ return <main className="auth-page"><form className="auth-card" onSubmit={submit}><div className="auth-brand"><div className="brand-mark"><Activity size={22}/></div><div><strong>Диспетчерская</strong><span>Система обслуживания</span></div></div><p className="eyebrow">ЗАЩИЩЁННЫЙ ДОСТУП</p><h1>Вход в систему</h1><p className="auth-subtitle">Введите данные своей учётной записи.</p><label className="field-label" htmlFor="username">Логин</label><input id="username" autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} required/><label className="field-label" htmlFor="password">Пароль</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} required/>{error&&<div className="form-error" role="alert">{error}</div>}<button className="primary-button auth-submit" disabled={busy}>{busy?"Входим…":"Войти"}</button><p className="auth-footnote">При первом входе система попросит установить личный пароль.</p></form></main>;
+}
+
+function ChangePassword({csrfToken,onComplete}:{csrfToken:string;onComplete:()=>void}){
+ const [currentPassword,setCurrentPassword]=useState(""),[newPassword,setNewPassword]=useState(""),[repeatPassword,setRepeatPassword]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ async function submit(event:FormEvent){event.preventDefault();setError("");if(newPassword!==repeatPassword){setError("Новые пароли не совпадают.");return;}if(newPassword==="admin"){setError("Нужно выбрать пароль, отличный от первоначального.");return;}setBusy(true);try{await api("/api/auth/change-password",{method:"POST",headers:{"x-csrf-token":csrfToken},body:JSON.stringify({currentPassword,newPassword,repeatPassword})});onComplete();}catch(e){const code=e instanceof Error?e.message:"";setError(code==="current_password_incorrect"?"Текущий пароль введён неверно.":code==="passwords_do_not_match"?"Новые пароли не совпадают.":"Не удалось изменить пароль. Попробуйте ещё раз.");}finally{setBusy(false);}}
+ return <main className="auth-page"><form className="auth-card" onSubmit={submit}><div className="auth-brand"><div className="brand-mark"><Activity size={22}/></div><div><strong>Диспетчерская</strong><span>Первоначальная настройка</span></div></div><div className="security-icon"><CheckCircle2 size={22}/></div><p className="eyebrow">ЗАЩИТА УЧЁТНОЙ ЗАПИСИ</p><h1>Создайте свой пароль</h1><p className="auth-subtitle">Для продолжения замените первоначальный пароль администратора на личный.</p><label className="field-label" htmlFor="current-password">Текущий пароль</label><input id="current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/><label className="field-label" htmlFor="new-password">Новый пароль</label><input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} required/><label className="field-label" htmlFor="repeat-password">Повторите новый пароль</label><input id="repeat-password" type="password" autoComplete="new-password" value={repeatPassword} onChange={e=>setRepeatPassword(e.target.value)} required/>{error&&<div className="form-error" role="alert">{error}</div>}<button className="primary-button auth-submit" disabled={busy}>{busy?"Сохраняем…":"Сохранить пароль"}</button><p className="auth-footnote">Пароль хранится в базе данных только в виде криптографического хеша.</p></form></main>;
+}
+
+export default function App(){
+ const [theme,setTheme]=useState<"light"|"dark">("light"),[user,setUser]=useState<User|null>(null),[csrfToken,setCsrfToken]=useState(""),[loading,setLoading]=useState(true);
+ useEffect(()=>{if(localStorage.getItem("dispatch-theme")==="dark")setTheme("dark");api<AuthResponse>("/api/auth/me").then(r=>{setUser(r.user);setCsrfToken(r.csrfToken);}).catch(()=>setUser(null)).finally(()=>setLoading(false));},[]);
+ function changeTheme(){const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("dispatch-theme",next);}
+ async function logout(){try{await api("/api/auth/logout",{method:"POST",headers:{"x-csrf-token":csrfToken}});}finally{setUser(null);setCsrfToken("");}}
+ if(loading)return <div className="loading-screen"><div className="brand-mark"><Activity size={22}/></div><span>Загрузка системы…</span></div>;
+ if(!user)return <LoginScreen onLogin={r=>{setUser(r.user);setCsrfToken(r.csrfToken);}}/>;
+ if(user.mustChangePassword)return <ChangePassword csrfToken={csrfToken} onComplete={()=>setUser({...user,mustChangePassword:false})}/>;
+ const nav=[{label:"Обзор",icon:LayoutDashboard},{label:"Заявки",icon:ClipboardList,count:"—"},{label:"Клиенты и объекты",icon:BriefcaseBusiness},{label:"Сотрудники",icon:Users}];
+ return <div className={`app-shell ${theme}`}><aside className="sidebar"><div className="brand"><div className="brand-mark"><Activity size={21}/></div><div><strong>Диспетчерская</strong><span>Система обслуживания</span></div></div><div className="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav>{nav.map(({label,icon:Icon,count})=><button className={label==="Обзор"?"nav-item active":"nav-item"} key={label} type="button"><Icon size={18}/><span>{label}</span>{count&&<small>{count}</small>}</button>)}</nav><div className="sidebar-bottom"><button className="nav-item" type="button"><Settings size={18}/><span>Настройки</span></button><div className="profile"><div className="avatar">{user.firstName.slice(0,1).toUpperCase()}</div><div><strong>{user.firstName} {user.lastName}</strong><span>{roleLabels[user.role]}</span></div><button className="logout-button" onClick={logout} type="button" aria-label="Выйти"><LogOut size={17}/></button></div></div></aside><main className="main-area"><header className="topbar"><div className="breadcrumb">Рабочее пространство <span>/</span> Обзор</div><div className="top-actions"><button className="icon-button" aria-label="Поиск" type="button"><Search size={18}/></button><button className="icon-button" aria-label="Уведомления" type="button"><Bell size={18}/></button><button className="icon-button" aria-label="Переключить тему" onClick={changeTheme} type="button">{theme==="light"?<Moon size={18}/>:<Sun size={18}/>}</button></div></header><section className="page-content"><div className="page-heading"><div><p className="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</p><h1>Добро пожаловать, {user.firstName}</h1><p className="muted">Здесь будет собрана текущая работа диспетчерской.</p></div><button className="primary-button" type="button">＋ Создать заявку</button></div><div className="notice"><div className="notice-icon"><Activity size={20}/></div><div><strong>Система запущена</strong><p>Учётная запись защищена. Следующий этап — рабочие заявки и управление командой.</p></div></div><div className="section-title"><h2>Состояние системы</h2><span>Данные появятся после подключения рабочих модулей</span></div><div className="stat-grid"><article className="stat-card"><span>Новые заявки</span><strong>—</strong><small>Ожидают обработки диспетчером</small></article><article className="stat-card"><span>В работе</span><strong>—</strong><small>Текущие задачи сотрудников</small></article><article className="stat-card"><span>Ожидают оборудования</span><strong>—</strong><small>Заявки с отметкой получения</small></article><article className="stat-card"><span>Сотрудники</span><strong>—</strong><small>Состав и доступность команды</small></article></div><div className="empty-panel"><div className="empty-icon"><ClipboardList size={23}/></div><h3>Рабочие заявки появятся здесь</h3><p>Авторизация подключена. Раздел заявок будет реализован следующим этапом.</p></div></section></main></div>;
 }
