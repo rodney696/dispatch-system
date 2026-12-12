@@ -16,10 +16,10 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.get("/api/dashboard/summary",signedIn,async(req)=>{
   const a=actor(req),employee=a.role==="employee";
   const [counts,recent,team,clients,objects]=await Promise.all([
-   pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE ($1::boolean=false OR assigned_to=$2) GROUP BY status`,[employee,a.id]),
+   pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE ($1::boolean=false OR assigned_to=$2 OR (status='new' AND assigned_to IS NULL)) GROUP BY status`,[employee,a.id]),
    pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",c.name AS "clientName",o.name AS "objectName",t.status,t.priority,t.created_at AS "createdAt",u.first_name||' '||u.last_name AS "assigneeName"
     FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
-    WHERE ($1::boolean=false OR t.assigned_to=$2)
+    WHERE ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))
     ORDER BY CASE WHEN t.status IN ('new','accepted','in_progress','waiting_equipment') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 8`,[employee,a.id]),
    employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM users WHERE role='employee' AND is_active=true"),
    employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM clients WHERE is_active=true"),
