@@ -257,7 +257,7 @@ export async function registerClientObjectRoutes(app: FastifyInstance): Promise<
     } finally {
       db.release();
     }
-    await writeAudit(actorOf(request).id, "object.contact_created", "object", params.data.id, { contactId: contact?.id });
+    await writeAudit(actorOf(request).id, "object.contact_created", "object", params.data.id, { contactId: contact?.["id"] });
     return reply.code(201).send({ contact });
   });
 
