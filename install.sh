@@ -46,9 +46,18 @@ fi
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   log "Создание резервной копии перед обновлением"
-  if docker compose -f "$INSTALL_DIR/docker-compose.yml" ps --status running --services 2>/dev/null | grep -qx db; then
+  if [[ -f "$INSTALL_DIR/.env" ]]; then
     BACKUP_DIR="/var/backups/dispatch-system"
     install -d -m 0700 "$BACKUP_DIR"
+    if ! (cd "$INSTALL_DIR" && docker compose up -d db); then
+      fail "Не удалось запустить базу для резервного копирования. Обновление остановлено."
+    fi
+    DB_READY=0
+    for attempt in $(seq 1 30); do
+      if (cd "$INSTALL_DIR" && docker compose exec -T db pg_isready -U dispatch -d dispatch >/dev/null 2>&1); then DB_READY=1; break; fi
+      sleep 2
+    done
+    [[ "$DB_READY" -eq 1 ]] || fail "База данных не готова к резервному копированию. Обновление остановлено."
     BACKUP_FILE="$BACKUP_DIR/pre-update-$(date -u +%Y%m%dT%H%M%SZ).dump"
     if ! (cd "$INSTALL_DIR" && docker compose exec -T db pg_dump -U dispatch -d dispatch -Fc > "$BACKUP_FILE"); then
       rm -f "$BACKUP_FILE"
