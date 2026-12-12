@@ -46,3 +46,5 @@
  .brand{gap:8px}
  .sidebar-logo{width:34px;height:34px}
 }
+
+.ticket-attachments{display:flex;flex-direction:column;gap:7px}.ticket-attachment{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:9px;color:inherit;text-decoration:none;background:var(--soft)}.ticket-attachment:hover{border-color:var(--accent)}.attachment-type{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:var(--panel);color:var(--accent);font-size:10px;font-weight:700}.ticket-attachment strong,.ticket-attachment small{display:block}.ticket-attachment strong{font-size:11px;overflow-wrap:anywhere}.ticket-attachment small{font-size:9px;color:var(--muted);margin-top:4px}.attachment-upload{display:inline-flex;align-items:center;justify-content:center;margin:10px 0 7px;padding:9px 12px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent);font-size:11px;font-weight:650;cursor:pointer}.attachment-upload:hover{background:var(--soft)}
