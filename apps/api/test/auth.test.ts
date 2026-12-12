@@ -99,6 +99,20 @@ describe("initial administrator authentication", () => {
   });
 
 
+  it("allows every signed-in role to read and update only their own profile", async () => {
+    const current=await app.inject({method:"GET",url:"/api/profile",headers:{cookie:sessionCookie}});
+    expect(current.statusCode).toBe(200);
+    expect(current.json().profile.username).toBe("admin");
+    const noCsrf=await app.inject({method:"PATCH",url:"/api/profile",headers:{cookie:sessionCookie},payload:{phone:"+37120000000"}});
+    expect(noCsrf.statusCode).toBe(403);
+    const privilege=await app.inject({method:"PATCH",url:"/api/profile",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{role:"employee"}});
+    expect(privilege.statusCode).toBe(400);
+    const saved=await app.inject({method:"PATCH",url:"/api/profile",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{firstName:"Системный",lastName:"Администратор",phone:"+37120000000"}});
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().profile.phone).toBe("+37120000000");
+    expect(saved.json().profile.role).toBe("admin");
+  });
+
   it("serves public branding and protects admin settings with CSRF", async () => {
     const publicSettings=await app.inject({method:"GET",url:"/api/settings/public"});
     expect(publicSettings.statusCode).toBe(200);
