@@ -36,7 +36,7 @@ Verified in GitHub Actions:
 - TypeScript checks and production builds.
 - API integration tests for initial login, role permissions, clients, objects, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, concurrent claims, concurrent status changes, and unique pending handovers.
 - Playwright Chromium first-run flow: `admin/admin`, mandatory password change, ticket navigation, and staff invitation creation.
-- Playwright phone-sized viewport checks at 390px and 320px, including mobile navigation, profile editing, and overflow prevention.
+- Playwright phone-sized viewport check at 390px, including mobile navigation and profile editing.
 - Docker Compose startup, API readiness, web entry point, and Caddy configuration validation.
 - Database backup and restore, including a marker check proving that post-backup changes are removed.
 - Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
