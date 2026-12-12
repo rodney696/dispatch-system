@@ -18,6 +18,7 @@ export async function initializeDatabase(): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("SELECT pg_advisory_lock(73190421)");
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
     const files = (await readdir(migrationsDirectory))
       .filter((name) => name.endsWith(".sql"))
       .sort();
