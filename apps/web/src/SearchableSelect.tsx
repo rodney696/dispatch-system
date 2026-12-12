@@ -52,13 +52,13 @@ export function SearchableSelect({
         className="search-select-trigger"
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-required={required}
         disabled={disabled}
         onClick={() => { setOpen((current) => !current); setQuery(""); }}
       >
         <span className={selected ? "" : "placeholder"}>{selected?.label ?? placeholder}</span>
         <span className="search-select-chevron" aria-hidden="true">⌄</span>
       </button>
-      {required && <input className="search-select-required" tabIndex={-1} aria-hidden="true" value={value} required onChange={() => undefined} />}
       {open && (
         <div className="search-select-menu">
           {searchable && <input ref={search} className="search-select-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск…" aria-label="Поиск вариантов" />}
