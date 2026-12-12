@@ -3,12 +3,12 @@ import { z } from "zod";
 import { pool } from "../../infrastructure/database.js";
 import { requireRoles } from "../auth/routes.js";
 
-const domainSchema=z.string().trim().max(253).regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i);
+const domainSchema=z.string().trim().max(253).regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i);
 const brandSchema=z.object({
  name:z.string().trim().min(1).max(60),
  tagline:z.string().trim().max(100).default(""),
  accentColor:z.string().regex(/^#[0-9a-fA-F]{6}$/),
- logoDataUrl:z.string().max(1_500_000).regex(/^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).nullable(),
+ logoDataUrl:z.string().max(1_500_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/).nullable(),
  domain:z.union([domainSchema,z.literal("")]).nullable()
 });
 const defaultBrand={name:"Диспетчерская",tagline:"Система обслуживания",accentColor:"#3869c8",logoDataUrl:null,domain:null};
