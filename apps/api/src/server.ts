@@ -7,6 +7,7 @@ import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerUserRoutes } from "./modules/users/routes.js";
 import { registerClientObjectRoutes } from "./modules/clients/routes.js";
 import { registerTicketRoutes } from "./modules/tickets/routes.js";
+import { registerSettingsRoutes } from "./modules/settings/routes.js";
 
 const app = Fastify({
   logger: true,
@@ -36,6 +37,7 @@ await registerAuthRoutes(app);
 await registerUserRoutes(app);
 await registerClientObjectRoutes(app);
 await registerTicketRoutes(app);
+await registerSettingsRoutes(app);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "0.0.0.0";
