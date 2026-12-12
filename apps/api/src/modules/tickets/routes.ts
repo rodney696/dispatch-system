@@ -152,6 +152,8 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded))return reply.code(400).send({error:"invalid_attachment"});
   const data=Buffer.from(encoded,"base64");
   if(data.length===0||data.length>1_048_576||data.toString("base64").replace(/=+$/,"")!==encoded.replace(/=+$/,""))return reply.code(400).send({error:"attachment_too_large_or_invalid"});
+  const signatureValid=b.data.mimeType==="image/png"?data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):b.data.mimeType==="image/jpeg"?data[0]===255&&data[1]===216&&data[2]===255:b.data.mimeType==="image/webp"?data.toString("ascii",0,4)==="RIFF"&&data.toString("ascii",8,12)==="WEBP":data.toString("ascii",0,5)==="%PDF-";
+  if(!signatureValid)return reply.code(400).send({error:"file_type_mismatch"});
   const fileName=b.data.fileName.replace(/[\x00-\x1f\x7f]/g,"_").replace(/[\/\\"]/g,"_").slice(0,160);
   const saved=await pool.query(`INSERT INTO ticket_attachments(ticket_id,uploaded_by,file_name,mime_type,file_size,file_data) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,file_name AS "fileName",mime_type AS "mimeType",file_size AS "fileSize",created_at AS "createdAt"`,[p.data.id,a.id,fileName,b.data.mimeType,data.length,data]);
   await history(p.data.id,a.id,"attachment_added",null,null,{fileName,fileSize:data.length});
