@@ -28,7 +28,7 @@ export async function registerTrashRoutes(app: FastifyInstance): Promise<void> {
     try {
       await client.query("BEGIN");
       const table = type === "ticket" ? "tickets" : type === "object" ? "service_objects" : "clients";
-      const found = await client.query("SELECT deleted_at FROM " + table + " WHERE id=$1 FOR UPDATE", [id]);
+      const found = await client.query("SELECT deleted_at,deleted_was_active FROM " + table + " WHERE id=$1 FOR UPDATE", [id]);
       if (!found.rowCount || !found.rows[0].deleted_at) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "trash_item_not_found" });
@@ -47,11 +47,11 @@ export async function registerTrashRoutes(app: FastifyInstance): Promise<void> {
           await client.query("ROLLBACK");
           return reply.code(409).send({ error: "restore_parent_first" });
         }
-        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL WHERE id=$1", [id]);
+        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE id=$1", [id]);
         await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE object_id=$1 AND deleted_at=$2", [id, deletedAt]);
       } else {
-        await client.query("UPDATE clients SET deleted_at=NULL,deleted_by=NULL WHERE id=$1", [id]);
-        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL WHERE client_id=$1 AND deleted_at=$2", [id, deletedAt]);
+        await client.query("UPDATE clients SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE id=$1", [id]);
+        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE client_id=$1 AND deleted_at=$2", [id, deletedAt]);
         await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE client_id=$1 AND deleted_at=$2", [id, deletedAt]);
       }
       await client.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,'trash.restored',$2,$3,'{}'::jsonb)", [actor.id, type, id]);
@@ -98,5 +98,56 @@ export async function registerTrashRoutes(app: FastifyInstance): Promise<void> {
     } finally {
       client.release();
     }
+  });
+
+  app.delete("/api/clients/:id", access, async (request, reply) => {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_id" });
+    const actor = actorOf(request);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const row = await client.query("SELECT id FROM clients WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [parsed.data.id]);
+      if (!row.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "client_not_found" }); }
+      const stamp = await client.query("SELECT now() AS at");
+      const deletedAt = stamp.rows[0].at;
+      await client.query("UPDATE tickets SET deleted_at=$2,deleted_by=$3 WHERE client_id=$1 AND deleted_at IS NULL", [parsed.data.id, deletedAt, actor.id]);
+      await client.query("UPDATE service_objects SET deleted_was_active=is_active, is_active=false, deleted_at=$2,deleted_by=$3 WHERE client_id=$1 AND deleted_at IS NULL", [parsed.data.id, deletedAt, actor.id]);
+      await client.query("UPDATE clients SET deleted_was_active=is_active, is_active=false, deleted_at=$2,deleted_by=$3,updated_at=now() WHERE id=$1", [parsed.data.id, deletedAt, actor.id]);
+      await client.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,'client.trashed','client',$2,'{}'::jsonb)", [actor.id, parsed.data.id]);
+      await client.query("COMMIT");
+      return { deleted: true };
+    } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+    finally { client.release(); }
+  });
+
+  app.delete("/api/objects/:id", access, async (request, reply) => {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_id" });
+    const actor = actorOf(request);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const row = await client.query("SELECT id FROM service_objects WHERE id=$1 AND deleted_at IS NULL FOR UPDATE", [parsed.data.id]);
+      if (!row.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "object_not_found" }); }
+      const stamp = await client.query("SELECT now() AS at");
+      const deletedAt = stamp.rows[0].at;
+      await client.query("UPDATE tickets SET deleted_at=$2,deleted_by=$3 WHERE object_id=$1 AND deleted_at IS NULL", [parsed.data.id, deletedAt, actor.id]);
+      await client.query("UPDATE service_objects SET deleted_was_active=is_active,is_active=false,deleted_at=$2,deleted_by=$3,updated_at=now() WHERE id=$1", [parsed.data.id, deletedAt, actor.id]);
+      await client.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,'object.trashed','object',$2,'{}'::jsonb)", [actor.id, parsed.data.id]);
+      await client.query("COMMIT");
+      return { deleted: true };
+    } catch (error) { await client.query("ROLLBACK").catch(() => undefined); throw error; }
+    finally { client.release(); }
+  });
+
+  app.delete("/api/tickets/:id", access, async (request, reply) => {
+    const parsed = z.object({ id: z.string().uuid() }).safeParse(request.params);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_id" });
+    const actor = actorOf(request);
+    const result = await pool.query("UPDATE tickets SET deleted_at=now(),deleted_by=$2 WHERE id=$1 AND deleted_at IS NULL RETURNING id", [parsed.data.id, actor.id]);
+    if (!result.rowCount) return reply.code(404).send({ error: "ticket_not_found" });
+    await pool.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,'ticket.trashed','ticket',$2,'{}'::jsonb)", [actor.id, parsed.data.id]);
+    return { deleted: true };
   });
 }
