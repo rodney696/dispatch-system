@@ -8,6 +8,10 @@ fail() { printf '\n[dispatch] ОШИБКА: %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || fail "Запустите установщик от root: curl ... | sudo bash"
 
+if [[ -f "$INSTALL_DIR/.env" ]]; then
+  [[ -n "${HTTP_PORT:-}" ]] || HTTP_PORT="$(sed -n 's/^HTTP_PORT=//p' "$INSTALL_DIR/.env" | tail -n 1)"
+  [[ -n "${HTTPS_PORT:-}" ]] || HTTPS_PORT="$(sed -n 's/^HTTPS_PORT=//p' "$INSTALL_DIR/.env" | tail -n 1)"
+fi
 HTTP_PORT="${HTTP_PORT:-80}"
 HTTPS_PORT="${HTTPS_PORT:-443}"
 for port in "$HTTP_PORT" "$HTTPS_PORT"; do
@@ -93,6 +97,9 @@ if [[ ! -f .env ]]; then
   printf 'POSTGRES_PASSWORD=%s\n' "$DB_PASSWORD" > .env
   chmod 600 .env
 fi
+grep -q '^HTTP_PORT=' .env || printf 'HTTP_PORT=%s\n' "$HTTP_PORT" >> .env
+grep -q '^HTTPS_PORT=' .env || printf 'HTTPS_PORT=%s\n' "$HTTPS_PORT" >> .env
+chmod 600 .env
 
 log "Сборка и запуск приложения"
 docker compose up -d --build
@@ -124,7 +131,11 @@ fi
 
 IP="$(hostname -I | awk '{print $1}')"
 log "Установка завершена"
-printf 'Адрес: http://%s\n' "${IP:-IP-сервера}"
+if [[ "$HTTP_PORT" == "80" ]]; then
+  printf 'Адрес: http://%s\n' "${IP:-IP-сервера}"
+else
+  printf 'Адрес: http://%s:%s\n' "${IP:-IP-сервера}" "$HTTP_PORT"
+fi
 printf 'Логин: admin\nПароль: admin\n'
 printf 'При первом входе система потребует сменить пароль.\n'
 printf 'Каталог установки: %s\n' "$INSTALL_DIR"
