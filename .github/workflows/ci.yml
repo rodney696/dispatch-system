@@ -46,5 +46,21 @@ jobs:
       - run: npm install --no-save --no-package-lock @playwright/test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Test database backup and restore
+        run: |
+          BACKUP_DIR="/tmp/dispatch-backups"
+          DISPATCH_DIR="$PWD" BACKUP_DIR="$BACKUP_DIR" bash scripts/backup.sh
+          DUMP="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name '*.dump' | head -n 1)"
+          test -n "$DUMP"
+          docker compose exec -T db psql -U dispatch -d dispatch -c "INSERT INTO system_settings(key,value) VALUES ('ci_restore_marker','true'::jsonb) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value"
+          printf 'RESTORE\n' | DISPATCH_DIR="$PWD" bash scripts/restore.sh "$DUMP"
+          RESTORE_MARKER="$(docker compose exec -T db psql -U dispatch -d dispatch -tAc "SELECT count(*) FROM system_settings WHERE key='ci_restore_marker'")"
+          test "$RESTORE_MARKER" = "0"
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1/health/ready >/dev/null; then READY=1; break; fi
+            sleep 2
+          done
+          test "$READY" = 1
       - if: always()
         run: POSTGRES_PASSWORD=ci-compose-password docker compose down -v
