@@ -52,6 +52,45 @@ async function audit(actorId: string, action: string, entityId: string, details:
 }
 
 export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
+  const profileAccess = { preHandler: requireRoles("admin", "manager", "dispatcher", "employee") };
+  const profileSchema = z.object({
+    firstName: z.string().trim().min(1).max(100).optional(),
+    lastName: z.string().trim().min(1).max(100).optional(),
+    phone: z.string().trim().max(40).nullable().optional()
+  }).strict();
+
+  app.get("/api/profile", profileAccess, async (request, reply) => {
+    const actor = actorOf(request);
+    const result = await pool.query(
+      `SELECT id, username, first_name AS "firstName", last_name AS "lastName", phone, role
+         FROM users WHERE id=$1 AND is_active=true`,
+      [actor.id]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    return { profile: result.rows[0] };
+  });
+
+  app.patch("/api/profile", profileAccess, async (request, reply) => {
+    const parsed = profileSchema.safeParse(request.body);
+    if (!parsed.success || Object.keys(parsed.data).length === 0) return reply.code(400).send({ error: "invalid_profile" });
+    const actor = actorOf(request);
+    const updated = await pool.query(
+      `UPDATE users SET
+         first_name=CASE WHEN $1::boolean THEN $2 ELSE first_name END,
+         last_name=CASE WHEN $3::boolean THEN $4 ELSE last_name END,
+         phone=CASE WHEN $5::boolean THEN $6 ELSE phone END,
+         updated_at=now()
+       WHERE id=$7 AND is_active=true
+       RETURNING id,username,first_name AS "firstName",last_name AS "lastName",phone,role`,
+      [Object.hasOwn(parsed.data,"firstName"),parsed.data.firstName??null,
+       Object.hasOwn(parsed.data,"lastName"),parsed.data.lastName??null,
+       Object.hasOwn(parsed.data,"phone"),parsed.data.phone??null,actor.id]
+    );
+    if (!updated.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    await audit(actor.id,"user.profile_updated",actor.id,{changedFields:Object.keys(parsed.data)});
+    return { profile: updated.rows[0] };
+  });
+
   app.get("/api/users", { preHandler: requireRoles("admin", "manager") }, async (request) => {
     const actor = actorOf(request);
     const result = await pool.query(
