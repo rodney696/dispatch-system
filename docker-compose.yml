@@ -26,6 +26,8 @@ services:
       HOST: 0.0.0.0
       DATABASE_URL: postgres://dispatch:${POSTGRES_PASSWORD}@db:5432/dispatch
       INITIAL_ADMIN_PASSWORD: admin
+    volumes:
+      - ./data/caddy:/etc/caddy
     depends_on:
       db:
         condition: service_healthy
