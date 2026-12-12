@@ -18,7 +18,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const [counts,recent,team,clients,objects]=await Promise.all([
    pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE deleted_at IS NULL AND ($1::boolean=false OR assigned_to=$2 OR (status='new' AND assigned_to IS NULL)) GROUP BY status`,[employee,a.id]),
    pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",c.name AS "clientName",o.name AS "objectName",t.status,t.priority,t.created_at AS "createdAt",u.first_name||' '||u.last_name AS "assigneeName"
-    FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN object_contacts oc ON oc.id=t.responsible_contact_id LEFT JOIN users u ON u.id=t.assigned_to
+    FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
     WHERE t.deleted_at IS NULL AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))
     ORDER BY CASE WHEN t.status IN ('new','accepted','in_progress','waiting_equipment') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 8`,[employee,a.id]),
    employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM users WHERE role='employee' AND is_active=true"),
@@ -34,7 +34,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(!q.success)return reply.code(400).send({error:"invalid_query"});
   const a=actor(req);const mine=q.data.scope==="mine"||a.role==="employee";
   const result=await pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,oc.full_name AS "responsibleContactName",oc.phone AS "responsibleContactPhone",t.source,t.priority,t.status,t.description,t.dispatcher_comment AS "dispatcherComment",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.created_at AS "createdAt",t.updated_at AS "updatedAt"
-   FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
+   FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN object_contacts oc ON oc.id=t.responsible_contact_id LEFT JOIN users u ON u.id=t.assigned_to
    WHERE t.deleted_at IS NULL AND (($5='free' AND t.status='new' AND t.assigned_to IS NULL)
       OR ($5='mine' AND t.assigned_to=$2)
       OR ($5='all' AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))))
