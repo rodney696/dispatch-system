@@ -255,6 +255,17 @@ describe("initial administrator authentication", () => {
     const download=await app.inject({method:"GET",url:`/api/attachments/${attachmentId}`,headers:{cookie:employeeCookie}});
     expect(download.statusCode).toBe(200);
     expect(download.headers["content-type"]).toBe("image/png");
+
+    const missingCsrf=await app.inject({method:"POST",url:`/api/tickets/${testTicketId}/attachments`,headers:{cookie:employeeCookie},payload:{fileName:"photo.png",mimeType:"image/png",dataBase64:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p+0AAAAASUVORK5CYII="}});
+    expect(missingCsrf.statusCode).toBe(403);
+
+    const mismatchedType=await app.inject({method:"POST",url:`/api/tickets/${testTicketId}/attachments`,headers:{cookie:employeeCookie,"x-csrf-token":employeeCsrf},payload:{fileName:"fake.png",mimeType:"image/png",dataBase64:Buffer.from("not a PNG image").toString("base64")}});
+    expect(mismatchedType.statusCode).toBe(400);
+    expect(mismatchedType.json().error).toBe("file_type_mismatch");
+
+    const oversized=await app.inject({method:"POST",url:`/api/tickets/${testTicketId}/attachments`,headers:{cookie:employeeCookie,"x-csrf-token":employeeCsrf},payload:{fileName:"large.png",mimeType:"image/png",dataBase64:Buffer.alloc(1_048_577,1).toString("base64")}});
+    expect(oversized.statusCode).toBe(400);
+
     const dashboard=await app.inject({method:"GET",url:"/api/dashboard/summary",headers:{cookie:employeeCookie}});
     expect(dashboard.statusCode).toBe(200);
     expect(dashboard.json().counts.total).toBe(1);
