@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { pool } from "../../infrastructure/database.js";
 import { requireRoles } from "../auth/routes.js";
@@ -51,6 +52,7 @@ async function applyDomain(domain:string|null){
   }
 }
 `;
+ await writeFile("/etc/caddy/Caddyfile",config,{encoding:"utf8",mode:0o644});
  const response=await fetch("http://caddy:2019/load?adapter=caddyfile",{method:"POST",headers:{"content-type":"text/caddyfile"},body:config,signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw new Error("caddy_reload_failed");
 }
