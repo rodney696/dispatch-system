@@ -28,12 +28,11 @@ export async function registerTrashRoutes(app: FastifyInstance): Promise<void> {
     try {
       await client.query("BEGIN");
       const table = type === "ticket" ? "tickets" : type === "object" ? "service_objects" : "clients";
-      const found = await client.query("SELECT deleted_at,deleted_was_active FROM " + table + " WHERE id=$1 FOR UPDATE", [id]);
+      const found = await client.query("SELECT deleted_at FROM " + table + " WHERE id=$1 FOR UPDATE", [id]);
       if (!found.rowCount || !found.rows[0].deleted_at) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "trash_item_not_found" });
       }
-      const deletedAt = found.rows[0].deleted_at;
       if (type === "ticket") {
         const parent = await client.query("SELECT 1 FROM clients c JOIN service_objects o ON o.client_id=c.id WHERE c.id=(SELECT client_id FROM tickets WHERE id=$1) AND c.deleted_at IS NULL AND o.id=(SELECT object_id FROM tickets WHERE id=$1) AND o.deleted_at IS NULL", [id]);
         if (!parent.rowCount) {
@@ -47,12 +46,12 @@ export async function registerTrashRoutes(app: FastifyInstance): Promise<void> {
           await client.query("ROLLBACK");
           return reply.code(409).send({ error: "restore_parent_first" });
         }
+        await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE object_id=$1 AND deleted_at=(SELECT deleted_at FROM service_objects WHERE id=$1)", [id]);
         await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE id=$1", [id]);
-        await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE object_id=$1 AND deleted_at=$2", [id, deletedAt]);
       } else {
+        await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE client_id=$1 AND deleted_at=(SELECT deleted_at FROM clients WHERE id=$1)", [id]);
+        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE client_id=$1 AND deleted_at=(SELECT deleted_at FROM clients WHERE id=$1)", [id]);
         await client.query("UPDATE clients SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE id=$1", [id]);
-        await client.query("UPDATE service_objects SET deleted_at=NULL,deleted_by=NULL,is_active=coalesce(deleted_was_active,true),deleted_was_active=NULL WHERE client_id=$1 AND deleted_at=$2", [id, deletedAt]);
-        await client.query("UPDATE tickets SET deleted_at=NULL,deleted_by=NULL WHERE client_id=$1 AND deleted_at=$2", [id, deletedAt]);
       }
       await client.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,'trash.restored',$2,$3,'{}'::jsonb)", [actor.id, type, id]);
       await client.query("COMMIT");
