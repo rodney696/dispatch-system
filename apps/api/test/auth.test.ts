@@ -5,6 +5,7 @@ import { initializeDatabase, pool } from "../src/infrastructure/database.js";
 import { registerAuthRoutes } from "../src/modules/auth/routes.js";
 import { registerUserRoutes } from "../src/modules/users/routes.js";
 import { registerClientObjectRoutes } from "../src/modules/clients/routes.js";
+import { registerTicketRoutes } from "../src/modules/tickets/routes.js";
 
 const app = Fastify();
 let sessionCookie = "";
@@ -12,6 +13,11 @@ let csrfToken = "";
 let employeeCode = "";
 let employeeUsername = "";
 let managerCode = "";
+let employeeCookie = "";
+let employeeCsrf = "";
+let testClientId = "";
+let testObjectId = "";
+let testTicketId = "";
 
 beforeAll(async () => {
   await initializeDatabase();
@@ -19,6 +25,7 @@ beforeAll(async () => {
   await registerAuthRoutes(app);
   await registerUserRoutes(app);
   await registerClientObjectRoutes(app);
+  await registerTicketRoutes(app);
   await app.ready();
 });
 
@@ -121,7 +128,8 @@ describe("initial administrator authentication", () => {
     });
     expect(login.statusCode).toBe(200);
     const cookieHeader = login.headers["set-cookie"];
-    const employeeCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    employeeCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    employeeCsrf = login.json().csrfToken;
     const users = await app.inject({ method: "GET", url: "/api/users", headers: { cookie: employeeCookie } });
     expect(users.statusCode).toBe(403);
   });
@@ -181,6 +189,7 @@ describe("initial administrator authentication", () => {
     });
     expect(clientResponse.statusCode).toBe(201);
     const clientId = clientResponse.json().client.id;
+    testClientId = clientId;
     const contactResponse = await app.inject({
       method: "POST", url: `/api/clients/${clientId}/contacts`,
       headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
@@ -193,6 +202,7 @@ describe("initial administrator authentication", () => {
       payload: { clientId, name: "Office 1", address: "Riga, Test Street 10", notes: "Entry notes" }
     });
     expect(objectResponse.statusCode).toBe(201);
+    testObjectId = objectResponse.json().object.id;
     const details = await app.inject({ method: "GET", url: `/api/clients/${clientId}`, headers: { cookie: sessionCookie } });
     expect(details.statusCode).toBe(200);
     expect(details.json().contacts).toHaveLength(1);
@@ -200,6 +210,35 @@ describe("initial administrator authentication", () => {
     const search = await app.inject({ method: "GET", url: "/api/objects?search=Test", headers: { cookie: sessionCookie } });
     expect(search.statusCode).toBe(200);
     expect(search.json().objects).toHaveLength(1);
+  });
+
+
+  it("creates a ticket and lets an employee claim it exactly once", async () => {
+    const created = await app.inject({
+      method: "POST", url: "/api/tickets",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { clientId: testClientId, objectId: testObjectId, source: "phone", priority: "high", description: "Check access control panel", equipmentRequired: true }
+    });
+    expect(created.statusCode).toBe(201);
+    testTicketId = created.json().ticket.id;
+    const free = await app.inject({ method: "GET", url: "/api/tickets?scope=free", headers: { cookie: employeeCookie } });
+    expect(free.statusCode).toBe(200);
+    expect(free.json().tickets.some((t: {id:string}) => t.id === testTicketId)).toBe(true);
+    const claim = await app.inject({ method: "POST", url: `/api/tickets/${testTicketId}/claim`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf } });
+    expect(claim.statusCode).toBe(200);
+    const duplicate = await app.inject({ method: "POST", url: `/api/tickets/${testTicketId}/claim`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf } });
+    expect(duplicate.statusCode).toBe(409);
+  });
+
+  it("records ticket comments and prevents unauthorized employee status changes", async () => {
+    const comment = await app.inject({ method: "POST", url: `/api/tickets/${testTicketId}/comments`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }, payload: { body: "On the way to the site" } });
+    expect(comment.statusCode).toBe(201);
+    const status = await app.inject({ method: "POST", url: `/api/tickets/${testTicketId}/status`, headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }, payload: { status: "completed" } });
+    expect(status.statusCode).toBe(400);
+    const detail = await app.inject({ method: "GET", url: `/api/tickets/${testTicketId}`, headers: { cookie: employeeCookie } });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().comments).toHaveLength(1);
+    expect(detail.json().history.length).toBeGreaterThan(1);
   });
 
   it("revokes the session on logout", async () => {
