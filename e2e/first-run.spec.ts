@@ -76,4 +76,27 @@ test("first-run administrator can secure the account and create a staff invitati
   });
   await expect(objectCard.getByRole("link", { name: "object-plan.pdf", exact: true })).toBeVisible();
 
+  const brandResponse = await page.request.patch("http://127.0.0.1:18080/api/settings", {
+    headers: { "x-csrf-token": csrfToken },
+    data: {
+      name: "Моя служба",
+      tagline: "Техническое обслуживание",
+      accentColor: "#2457a6",
+      logoDataUrl: null,
+      domain: null
+    }
+  });
+  expect(brandResponse.ok()).toBeTruthy();
+
+  await page.getByRole("button", { name: "Сотрудники" }).click();
+  await page.getByRole("button", { name: "Добавить сотрудника" }).click();
+  await page.getByLabel("Имя").fill("Тест");
+  await page.getByLabel("Фамилия").fill("Активация");
+  await page.getByRole("button", { name: "Создать и получить приглашение" }).click();
+  await expect(page.getByText("Приглашение создано")).toBeVisible();
+
+  const activationUrl = await page.getByLabel("Ссылка активации").inputValue();
+  await page.goto(activationUrl);
+  await expect(page.locator(".auth-brand strong")).toHaveText("Моя служба");
+  await expect(page.locator(".auth-brand span")).toHaveText("Активация аккаунта");
 });
