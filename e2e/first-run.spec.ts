@@ -48,13 +48,13 @@ test("first-run administrator can secure the account and create a staff invitati
 
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  const clientResponse = await page.request.post("http://127.0.0.1/api/clients", {
+  const clientResponse = await page.request.post("http://127.0.0.1:18080/api/clients", {
     headers: { "x-csrf-token": csrfToken },
     data: { type: "organization", name: "E2E Service Client" }
   });
   expect(clientResponse.ok()).toBeTruthy();
   const clientId = (await clientResponse.json()).client.id as string;
-  const objectResponse = await page.request.post("http://127.0.0.1/api/objects", {
+  const objectResponse = await page.request.post("http://127.0.0.1:18080/api/objects", {
     headers: { "x-csrf-token": csrfToken },
     data: { clientId, name: "E2E Office", address: "Test Avenue 10" }
   });
