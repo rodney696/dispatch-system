@@ -203,6 +203,22 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
     return { user: updated.rows[0] };
   });
 
+  app.post("/api/users/:id/revoke-sessions", { preHandler: requireRoles("admin") }, async (request, reply) => {
+    const params = paramsSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "invalid_input" });
+    const actor = actorOf(request);
+    if (actor.id === params.data.id) return reply.code(400).send({ error: "cannot_revoke_own_sessions" });
+    const target = await pool.query("SELECT id FROM users WHERE id=$1", [params.data.id]);
+    if (!target.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    const revoked = await pool.query(
+      "UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL RETURNING id",
+      [params.data.id]
+    );
+    const revokedSessions = revoked.rowCount ?? 0;
+    await audit(actor.id, "user.sessions_revoked", params.data.id, { revokedSessions });
+    return { revokedSessions };
+  });
+
   app.post("/api/users/:id/reset-password", { preHandler: requireRoles("admin") }, async (request, reply) => {
     const params = paramsSchema.safeParse(request.params);
     if (!params.success) return reply.code(400).send({ error: "invalid_input" });
