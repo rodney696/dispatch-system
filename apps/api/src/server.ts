@@ -6,6 +6,7 @@ import { initializeDatabase, pool } from "./infrastructure/database.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { registerUserRoutes } from "./modules/users/routes.js";
 import { registerClientObjectRoutes } from "./modules/clients/routes.js";
+import { registerClientObjectRoutes } from "./modules/clients/routes.js";
 
 const app = Fastify({
   logger: true,
@@ -33,6 +34,7 @@ app.get("/health/ready", async (_request, reply) => {
 await initializeDatabase();
 await registerAuthRoutes(app);
 await registerUserRoutes(app);
+await registerClientObjectRoutes(app);
 await registerClientObjectRoutes(app);
 
 const port = Number(process.env.PORT ?? 3000);
