@@ -13,6 +13,7 @@ async function notify(userId:string,ticketId:string,kind:string,title:string,bod
 export async function registerTicketRoutes(app:FastifyInstance){
  const staff={preHandler:requireRoles("admin","manager","dispatcher")};
  const signedIn={preHandler:requireRoles("admin","manager","dispatcher","employee")};
+ app.get("/api/team/colleagues",signedIn,async(req)=>{const a=actor(req);const r=await pool.query('SELECT id,first_name AS "firstName",last_name AS "lastName" FROM users WHERE role=$2 AND is_active=true AND id<>$1 ORDER BY last_name,first_name',[a.id,"employee"]);return {colleagues:r.rows};});
  app.get("/api/tickets",signedIn,async(req,reply)=>{
   const q=z.object({scope:z.enum(["all","free","mine"]).default("all"),status:z.string().optional(),search:z.string().max(120).default("")}).safeParse(req.query);
   if(!q.success)return reply.code(400).send({error:"invalid_query"});
