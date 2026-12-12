@@ -47,6 +47,14 @@ test("first-run administrator can secure the account and create a staff invitati
   await expect(page.getByText("Личные данные сохранены.")).toBeVisible();
 
 
+  await page.setViewportSize({ width: 320, height: 740 });
+  await mobileNav.getByRole("button", { name: "Заявки" }).click();
+  await expect(page.getByRole("heading", { name: "Заявки", exact: true })).toBeVisible();
+  const hasHorizontalOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > document.documentElement.clientWidth
+  );
+  expect(hasHorizontalOverflow).toBe(false);
+
   await page.setViewportSize({ width: 1280, height: 800 });
   const clientResponse = await page.request.post("http://127.0.0.1:18080/api/clients", {
     headers: { "x-csrf-token": csrfToken },
