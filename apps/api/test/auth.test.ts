@@ -393,18 +393,20 @@ describe("initial administrator authentication", () => {
     const recipientCsrf = login.json().csrfToken;
     const recipientId = invited.json().user.id;
 
-    const transfer = await app.inject({
-      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
-      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
-      payload: { toUserId: recipientId }
-    });
-    expect(transfer.statusCode).toBe(201);
-    const duplicateTransfer = await app.inject({
-      method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
-      headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
-      payload: { toUserId: recipientId }
-    });
-    expect(duplicateTransfer.statusCode).toBe(409);
+    const transferAttempts = await Promise.all([
+      app.inject({
+        method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+        headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+        payload: { toUserId: recipientId }
+      }),
+      app.inject({
+        method: "POST", url: `/api/tickets/${testTicketId}/transfers`,
+        headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf },
+        payload: { toUserId: recipientId }
+      })
+    ]);
+    expect(transferAttempts.map((response) => response.statusCode).sort()).toEqual([201, 409]);
+    const transfer = transferAttempts.find((response) => response.statusCode === 201)!;
 
     const pendingDetails = await app.inject({
       method: "GET", url: `/api/tickets/${testTicketId}`,
@@ -462,6 +464,72 @@ describe("initial administrator authentication", () => {
       app.inject({ method: "POST", url: `/api/tickets/${id}/status`, headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }, payload: { status: "cancelled" } })
     ]);
     expect(results.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+  });
+
+  it("allows only one concurrent employee claim and one concurrent status transition", async () => {
+    const invited = await app.inject({
+      method: "POST", url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Сергей", lastName: "Гонка", role: "employee" }
+    });
+    expect(invited.statusCode).toBe(201);
+    const activation = await app.inject({
+      method: "POST", url: "/api/auth/activate",
+      payload: { code: invited.json().activationCode, password: "race-pass", repeatPassword: "race-pass" }
+    });
+    expect(activation.statusCode).toBe(200);
+    const login = await app.inject({
+      method: "POST", url: "/api/auth/login",
+      payload: { username: invited.json().user.username, password: "race-pass" }
+    });
+    expect(login.statusCode).toBe(200);
+    const cookieHeader = login.headers["set-cookie"];
+    const secondEmployeeCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    const secondEmployeeCsrf = login.json().csrfToken;
+
+    const created = await app.inject({
+      method: "POST", url: "/api/tickets",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { clientId: testClientId, objectId: testObjectId, source: "phone", priority: "normal", description: "Concurrent claim test", equipmentRequired: false }
+    });
+    expect(created.statusCode).toBe(201);
+    const ticketId = created.json().ticket.id;
+
+    const claims = await Promise.all([
+      app.inject({
+        method: "POST", url: `/api/tickets/${ticketId}/claim`,
+        headers: { cookie: employeeCookie, "x-csrf-token": employeeCsrf }
+      }),
+      app.inject({
+        method: "POST", url: `/api/tickets/${ticketId}/claim`,
+        headers: { cookie: secondEmployeeCookie, "x-csrf-token": secondEmployeeCsrf }
+      })
+    ]);
+    expect(claims.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+
+    const winnerIndex = claims.findIndex((response) => response.statusCode === 200);
+    const winnerCookie = winnerIndex === 0 ? employeeCookie : secondEmployeeCookie;
+    const winnerCsrf = winnerIndex === 0 ? employeeCsrf : secondEmployeeCsrf;
+    const transitions = await Promise.all([
+      app.inject({
+        method: "POST", url: `/api/tickets/${ticketId}/status`,
+        headers: { cookie: winnerCookie, "x-csrf-token": winnerCsrf },
+        payload: { status: "in_progress" }
+      }),
+      app.inject({
+        method: "POST", url: `/api/tickets/${ticketId}/status`,
+        headers: { cookie: winnerCookie, "x-csrf-token": winnerCsrf },
+        payload: { status: "in_progress" }
+      })
+    ]);
+    expect(transitions.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+
+    const details = await app.inject({
+      method: "GET", url: `/api/tickets/${ticketId}`,
+      headers: { cookie: sessionCookie }
+    });
+    expect(details.statusCode).toBe(200);
+    expect(details.json().ticket.status).toBe("in_progress");
   });
 
   it("revokes the session on logout", async () => {
