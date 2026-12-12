@@ -1,0 +1,12 @@
+{
+  "name": "dispatch-system",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "build": "npm run build --workspace @dispatch/api && npm run build --workspace @dispatch/web",
+    "typecheck": "npm run typecheck --workspace @dispatch/api && npm run typecheck --workspace @dispatch/web",
+    "test": "npm run test --workspace @dispatch/api"
+  },
+  "engines": { "node": ">=24 <25", "npm": ">=11" }
+}
