@@ -28,6 +28,17 @@ No warehouse, finance, customer portal, payroll, or broad analytics in the first
 - completed — neutral
 - cancelled — red
 
-## Release gate
+## Release verification
 
-A release is not complete until migrations, authentication, authorization, race conditions, installer, health checks, backup/restore, and browser workflows are tested on a clean supported server.
+Verified in GitHub Actions on the main branch:
+
+- TypeScript checks and production builds.
+- API integration tests for initial login, roles, clients, objects, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, attachments, and notifications.
+- Playwright Chromium first-run flow: `admin/admin`, mandatory password change, ticket navigation, and staff invitation creation.
+- Docker Compose startup, API readiness, web entry point, and Caddy configuration validation.
+- Database backup and restore, including a marker check proving that post-backup changes are removed.
+- Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
+
+## Remaining release gate
+
+Before declaring production readiness, rehearse a clean install on Debian 12/13, test an upgrade of an existing installation, and verify automatic HTTPS certificate issuance using a real domain with DNS and inbound ports correctly configured. Race-condition coverage should be expanded with concurrent status-change and handover tests.
