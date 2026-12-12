@@ -108,6 +108,10 @@ describe("initial administrator authentication", () => {
     const saved=await app.inject({method:"PATCH",url:"/api/settings",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{name:"Dispatch Desk",tagline:"Service operations",accentColor:"#2255aa",logoDataUrl:null,domain:""}});
     expect(saved.statusCode).toBe(200);
     expect(saved.json().brand.name).toBe("Dispatch Desk");
+    const invalidDomain=await app.inject({method:"PATCH",url:"/api/settings",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{name:"Invalid",tagline:"",accentColor:"#2255aa",logoDataUrl:null,domain:"https://bad.example"}});
+    expect(invalidDomain.statusCode).toBe(400);
+    const invalidLogo=await app.inject({method:"PATCH",url:"/api/settings",headers:{cookie:sessionCookie,"x-csrf-token":csrfToken},payload:{name:"Invalid",tagline:"",accentColor:"#2255aa",logoDataUrl:"javascript:alert(1)",domain:""}});
+    expect(invalidLogo.statusCode).toBe(400);
   });
 
   it("creates an employee account with a 24-hour activation code", async () => {
