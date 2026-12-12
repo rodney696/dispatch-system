@@ -7,6 +7,7 @@ import { registerUserRoutes } from "../src/modules/users/routes.js";
 import { registerClientObjectRoutes } from "../src/modules/clients/routes.js";
 import { registerTicketRoutes } from "../src/modules/tickets/routes.js";
 import { registerSettingsRoutes } from "../src/modules/settings/routes.js";
+import { registerTrashRoutes } from "../src/modules/trash/routes.js";
 
 const app = Fastify({ bodyLimit: 2 * 1024 * 1024 });
 let sessionCookie = "";
@@ -28,6 +29,7 @@ beforeAll(async () => {
   await registerClientObjectRoutes(app);
   await registerTicketRoutes(app);
   await registerSettingsRoutes(app);
+  await registerTrashRoutes(app);
   await app.ready();
 });
 
@@ -645,6 +647,43 @@ describe("initial administrator authentication", () => {
     });
     expect(details.statusCode).toBe(200);
     expect(details.json().ticket.status).toBe("in_progress");
+  });
+
+  it("moves a client and its object to trash and restores their prior active state", async () => {
+    const createdClient = await app.inject({
+      method: "POST", url: "/api/clients",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { type: "organization", name: "Trash test client" }
+    });
+    expect(createdClient.statusCode).toBe(201);
+    const clientId = createdClient.json().client.id;
+    const createdObject = await app.inject({
+      method: "POST", url: "/api/objects",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { clientId, name: "Trash test object", address: "Test street 1" }
+    });
+    expect(createdObject.statusCode).toBe(201);
+    const objectId = createdObject.json().object.id;
+
+    const moved = await app.inject({
+      method: "DELETE", url: "/api/clients/" + clientId,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }
+    });
+    expect(moved.statusCode).toBe(200);
+    const activeClients = await app.inject({ method: "GET", url: "/api/clients", headers: { cookie: sessionCookie } });
+    expect(activeClients.json().clients.some((item: { id: string }) => item.id === clientId)).toBe(false);
+    const trash = await app.inject({ method: "GET", url: "/api/trash", headers: { cookie: sessionCookie } });
+    expect(trash.statusCode).toBe(200);
+    expect(trash.json().items.some((item: { id: string }) => item.id === clientId)).toBe(true);
+    expect(trash.json().items.some((item: { id: string }) => item.id === objectId)).toBe(true);
+
+    const restored = await app.inject({
+      method: "POST", url: "/api/trash/client/" + clientId + "/restore",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken }
+    });
+    expect(restored.statusCode).toBe(200);
+    const visibleAgain = await app.inject({ method: "GET", url: "/api/objects", headers: { cookie: sessionCookie } });
+    expect(visibleAgain.json().objects.some((item: { id: string }) => item.id === objectId)).toBe(true);
   });
 
   it("revokes the session on logout", async () => {
