@@ -13,7 +13,7 @@ The equipment flag is informational; this release does not introduce warehouse o
 An employee can request transfer to another active employee. The recipient explicitly accepts or rejects. A partial unique index prevents more than one pending transfer request per ticket. Assignment changes only after acceptance and the original employee still owns the ticket if the request is rejected.
 
 ## Audit and notifications
-Status changes, claims, comments, creation and transfer decisions are written to ticket history. Notifications are stored per user and linked to the ticket. The API exposes a recent notification list and a read action.
+Status changes, claims, comments, file uploads, creation and transfer decisions are written to ticket history. Tickets support JPEG, PNG, WebP and PDF attachments up to 1 MiB per file; file content is stored in PostgreSQL and included in database backups. Notifications are stored per user and linked to the ticket. The API exposes a recent notification list and a read action.
 
 ## Statuses
 - new — created and available for claim
