@@ -33,3 +33,16 @@
 .settings-help{background:var(--soft);border-radius:9px;padding:13px 15px;font-size:11px;color:var(--muted);line-height:1.6}.settings-help strong{color:inherit}.settings-help ol{padding-left:18px}.settings-help p{margin:8px 0 0}.settings-success{padding:11px 13px;border-radius:8px;background:#e8f6ed;color:#267343;font-size:12px}
 .dark .settings-success{background:#1d3b2b;color:#9be0b3}
 @media(max-width:850px){.system-settings{grid-template-columns:1fr}}
+
+@media(max-width:620px){
+ .sidebar{height:auto;min-height:0;flex-wrap:wrap;justify-content:space-between;padding:8px 12px}
+ .sidebar nav{display:flex;order:3;width:100%;overflow-x:auto;gap:3px;padding:7px 0 1px;scrollbar-width:none}
+ .sidebar nav::-webkit-scrollbar{display:none}
+ .nav-item{width:auto;min-width:max-content;height:36px;font-size:10px;padding:0 9px;gap:6px;margin:0}
+ .sidebar-bottom{display:block;margin:0}
+ .profile{border:0;margin:0;padding:0;gap:7px}
+ .profile>div:not(.avatar){display:none}
+ .logout-button{width:30px;height:30px}
+ .brand{gap:8px}
+ .sidebar-logo{width:34px;height:34px}
+}
