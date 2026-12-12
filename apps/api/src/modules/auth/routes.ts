@@ -102,6 +102,13 @@ export function requireRoles(...roles: SessionUser["role"][]) {
     const session = (request as FastifyRequest & { authSession: SessionRow }).authSession;
     if (!roles.includes(session.role)) {
       await reply.code(403).send({ error: "forbidden" });
+      return;
+    }
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      const csrfHeader = request.headers["x-csrf-token"];
+      if (typeof csrfHeader !== "string" || !safeEqual(csrfHeader, session.csrf_token)) {
+        await reply.code(403).send({ error: "csrf_invalid" });
+      }
     }
   };
 }
