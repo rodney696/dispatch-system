@@ -68,7 +68,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   if(body.data.status==="waiting_equipment"&&a.role==="employee"&&body.data.equipmentReceived!==undefined)return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="completed"&&body.data.result===undefined)return reply.code(400).send({error:"result_required"});
   if(t.equipment_required&&body.data.status==="completed"&&!t.equipment_received&&body.data.equipmentReceived!==true)return reply.code(409).send({error:"equipment_not_received"});
-  const allowed:Record<string,string[]>={accepted:["in_progress","waiting_equipment","cancelled"],in_progress:["waiting_equipment","completed","cancelled"],waiting_equipment:["in_progress","completed","cancelled"]};
+  const allowed:Record<string,string[]>={new:["cancelled"],accepted:["in_progress","waiting_equipment","cancelled"],in_progress:["waiting_equipment","completed","cancelled"],waiting_equipment:["in_progress","completed","cancelled"]};
   if(!allowed[t.status]?.includes(body.data.status))return reply.code(409).send({error:"invalid_status_transition"});
   const received=body.data.equipmentReceived;
   if(received!==undefined&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
