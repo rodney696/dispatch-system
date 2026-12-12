@@ -37,8 +37,8 @@ async function api<T>(url: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export function ObjectContactsPanel({ objectId, csrfToken }: { objectId: string; csrfToken: string }) {
-  const [contacts, setContacts] = useState<Contact[]>([]);
+export function ObjectContactsPanel({ objectId, csrfToken, initialContacts }: { objectId: string; csrfToken: string; initialContacts: Contact[] }) {
+  const [contacts, setContacts] = useState<Contact[]>(initialContacts);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -59,7 +59,7 @@ export function ObjectContactsPanel({ objectId, csrfToken }: { objectId: string;
     }
   }
 
-  useEffect(() => { void refresh(); }, [objectId]);
+  useEffect(() => { setContacts(initialContacts); setLoading(false); }, [objectId, initialContacts]);
 
   function beginEdit(contact: Contact) {
     setEditingId(contact.id);
