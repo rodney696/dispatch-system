@@ -96,3 +96,67 @@ jobs:
         run: |
           sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
           sudo rm -rf /opt/dispatch-system /var/backups/dispatch-system
+
+  debian-systemd:
+    name: Debian ${{ matrix.debian }} real systemd rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: ["12", "13"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot Debian with systemd as PID 1
+        run: |
+          set -euo pipefail
+          NAME="dispatch-debian-${{ matrix.debian }}"
+          sudo docker run -d --name "$NAME" --privileged --cgroupns=host --network host \
+            --tmpfs /run --tmpfs /run/lock \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v /opt:/opt \
+            -v /var/backups:/var/backups \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            debian:${{ matrix.debian }} bash -lc '
+              set -e
+              apt-get update
+              printf "#!/bin/sh\nexit 101\n" > /usr/sbin/policy-rc.d
+              chmod +x /usr/sbin/policy-rc.d
+              DEBIAN_FRONTEND=noninteractive apt-get install -y systemd systemd-sysv ca-certificates curl
+              mkdir -p /etc/systemd/system
+              printf "%s\\n" "[Unit]" "Description=Use the GitHub runner Docker daemon socket" "[Service]" "Type=oneshot" "ExecStart=/bin/true" "RemainAfterExit=yes" "[Install]" "WantedBy=multi-user.target" > /etc/systemd/system/docker.service
+              exec /sbin/init
+            '
+          for i in $(seq 1 30); do
+            if sudo docker exec "$NAME" systemctl show-environment >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          sudo docker exec "$NAME" systemctl show-environment >/dev/null
+      - name: Install using the real systemd timer and host Docker socket
+        run: |
+          set -euo pipefail
+          NAME="dispatch-debian-${{ matrix.debian }}"
+          sudo docker exec -e HTTP_PORT=18080 -e HTTPS_PORT=18443 "$NAME" bash -lc 'bash /workspace/install.sh'
+          sudo docker exec "$NAME" systemctl is-enabled --quiet dispatch-backup.timer
+          sudo docker exec "$NAME" systemctl is-active --quiet dispatch-backup.timer
+          curl -fsS http://127.0.0.1:18080/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:18080/ >/dev/null
+      - name: Run the real systemd backup service and rehearse update
+        run: |
+          set -euo pipefail
+          NAME="dispatch-debian-${{ matrix.debian }}"
+          sudo docker exec "$NAME" systemctl start dispatch-backup.service
+          test -n "$(sudo find /var/backups/dispatch-system -maxdepth 1 -type f -name '*.dump' -size +0c -print -quit)"
+          sudo docker exec "$NAME" bash -lc 'bash /opt/dispatch-system/install.sh'
+          test -n "$(sudo find /var/backups/dispatch-system -maxdepth 1 -type f -name 'pre-update-*.dump' -size +0c -print -quit)"
+          sudo docker exec "$NAME" systemctl is-active --quiet dispatch-backup.timer
+          curl -fsS http://127.0.0.1:18080/health/ready >/dev/null
+      - name: Clean up Debian systemd rehearsal
+        if: always()
+        run: |
+          NAME="dispatch-debian-${{ matrix.debian }}"
+          sudo docker exec "$NAME" systemctl disable --now dispatch-backup.timer || true
+          sudo docker compose -f /opt/dispatch-system/docker-compose.yml down -v --remove-orphans || true
+          sudo docker rm -f "$NAME" || true
+          sudo rm -rf /opt/dispatch-system /var/backups/dispatch-system
