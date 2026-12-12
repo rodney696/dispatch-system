@@ -9,6 +9,7 @@ let sessionCookie = "";
 let csrfToken = "";
 let employeeCode = "";
 let employeeUsername = "";
+let managerCode = "";
 
 beforeAll(async () => {
   await initializeDatabase();
@@ -107,6 +108,53 @@ describe("initial administrator authentication", () => {
     const employeeCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
     const users = await app.inject({ method: "GET", url: "/api/users", headers: { cookie: employeeCookie } });
     expect(users.statusCode).toBe(403);
+  });
+
+
+  it("blocks account mutations without a CSRF token", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { cookie: sessionCookie },
+      payload: { firstName: "Тест", lastName: "Безопасность", role: "employee" }
+    });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it("does not allow managers to grant privileged roles", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Мария", lastName: "Руководитель", role: "manager" }
+    });
+    expect(created.statusCode).toBe(201);
+    managerCode = created.json().activationCode;
+
+    const activation = await app.inject({
+      method: "POST",
+      url: "/api/auth/activate",
+      payload: { code: managerCode, password: "manager-pass", repeatPassword: "manager-pass" }
+    });
+    expect(activation.statusCode).toBe(200);
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { username: "rukovoditel.mariya", password: "manager-pass" }
+    });
+    expect(login.statusCode).toBe(200);
+    const cookieHeader = login.headers["set-cookie"];
+    const managerCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    const managerCsrf = login.json().csrfToken;
+
+    const promotion = await app.inject({
+      method: "PATCH",
+      url: `/api/users/${(await pool.query("SELECT id FROM users WHERE username=$1", [employeeUsername])).rows[0].id}`,
+      headers: { cookie: managerCookie, "x-csrf-token": managerCsrf },
+      payload: { role: "admin" }
+    });
+    expect(promotion.statusCode).toBe(403);
   });
 
   it("revokes the session on logout", async () => {
