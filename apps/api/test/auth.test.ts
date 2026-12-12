@@ -7,6 +7,8 @@ import { registerAuthRoutes } from "../src/modules/auth/routes.js";
 const app = Fastify();
 let sessionCookie = "";
 let csrfToken = "";
+let employeeCode = "";
+let employeeUsername = "";
 
 beforeAll(async () => {
   await initializeDatabase();
@@ -68,6 +70,43 @@ describe("initial administrator authentication", () => {
     const newLogin = await app.inject({ method: "POST", url: "/api/auth/login", payload: { username: "admin", password: "new-safe-pass" } });
     expect(oldLogin.statusCode).toBe(401);
     expect(newLogin.statusCode).toBe(200);
+  });
+
+
+  it("creates an employee account with a 24-hour activation code", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/users",
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { firstName: "Иван", lastName: "Петров", phone: "+37120000000", role: "employee" }
+    });
+    expect(response.statusCode).toBe(201);
+    const body = response.json();
+    expect(body.user.username).toBe("petrov.ivan");
+    expect(body.user.isActive).toBe(false);
+    expect(body.expiresInHours).toBe(24);
+    employeeCode = body.activationCode;
+    employeeUsername = body.user.username;
+  });
+
+  it("activates an invited employee and restricts user administration", async () => {
+    const activation = await app.inject({
+      method: "POST",
+      url: "/api/auth/activate",
+      payload: { code: employeeCode, password: "employee-pass", repeatPassword: "employee-pass" }
+    });
+    expect(activation.statusCode).toBe(200);
+
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { username: employeeUsername, password: "employee-pass" }
+    });
+    expect(login.statusCode).toBe(200);
+    const cookieHeader = login.headers["set-cookie"];
+    const employeeCookie = (Array.isArray(cookieHeader) ? cookieHeader[0] : cookieHeader ?? "").split(";")[0] ?? "";
+    const users = await app.inject({ method: "GET", url: "/api/users", headers: { cookie: employeeCookie } });
+    expect(users.statusCode).toBe(403);
   });
 
   it("revokes the session on logout", async () => {
