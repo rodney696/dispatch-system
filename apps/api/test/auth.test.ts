@@ -220,6 +220,45 @@ describe("initial administrator authentication", () => {
     });
     expect(objectResponse.statusCode).toBe(201);
     testObjectId = objectResponse.json().object.id;
+    const documentUpload = await app.inject({
+      method: "POST", url: `/api/objects/${testObjectId}/attachments`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { fileName: "object-plan.png", mimeType: "image/png", dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p+0AAAAASUVORK5CYII=" }
+    });
+    expect(documentUpload.statusCode).toBe(201);
+    const objectAttachmentId = documentUpload.json().attachment.id;
+    const documents = await app.inject({
+      method: "GET", url: `/api/objects/${testObjectId}/attachments`,
+      headers: { cookie: sessionCookie }
+    });
+    expect(documents.statusCode).toBe(200);
+    expect(documents.json().attachments).toHaveLength(1);
+    expect(documents.json().attachments[0].fileName).toBe("object-plan.png");
+    const documentDownload = await app.inject({
+      method: "GET", url: `/api/object-attachments/${objectAttachmentId}`,
+      headers: { cookie: sessionCookie }
+    });
+    expect(documentDownload.statusCode).toBe(200);
+    expect(documentDownload.headers["content-type"]).toContain("image/png");
+    const employeeDocumentAccess = await app.inject({
+      method: "GET", url: `/api/object-attachments/${objectAttachmentId}`,
+      headers: { cookie: employeeCookie }
+    });
+    expect(employeeDocumentAccess.statusCode).toBe(403);
+    const invalidDocument = await app.inject({
+      method: "POST", url: `/api/objects/${testObjectId}/attachments`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { fileName: "fake.png", mimeType: "image/png", dataBase64: Buffer.from("not a PNG").toString("base64") }
+    });
+    expect(invalidDocument.statusCode).toBe(400);
+    const oversizedPdf = Buffer.alloc(1_048_577, 65);
+    oversizedPdf.write("%PDF-");
+    const oversizedDocument = await app.inject({
+      method: "POST", url: `/api/objects/${testObjectId}/attachments`,
+      headers: { cookie: sessionCookie, "x-csrf-token": csrfToken },
+      payload: { fileName: "oversized.pdf", mimeType: "application/pdf", dataBase64: oversizedPdf.toString("base64") }
+    });
+    expect(oversizedDocument.statusCode).toBe(400);
     const details = await app.inject({ method: "GET", url: `/api/clients/${clientId}`, headers: { cookie: sessionCookie } });
     expect(details.statusCode).toBe(200);
     expect(details.json().contacts).toHaveLength(1);

@@ -27,12 +27,29 @@ const objectCreateSchema = z.object({
   entrance: z.string().trim().max(80).nullable().optional(), floor: z.string().trim().max(80).nullable().optional(),
   notes: z.string().trim().max(5000).nullable().optional()
 });
+const objectAttachmentSchema = z.object({
+  fileName: z.string().trim().min(1).max(180),
+  mimeType: z.enum(["image/jpeg","image/png","image/webp","application/pdf"]),
+  dataBase64: z.string().min(1).max(1500000)
+});
 const objectUpdateSchema = z.object({
   clientId: z.string().uuid().optional(), name: z.string().trim().min(1).max(200).optional(),
   address: z.string().trim().min(1).max(500).optional(), entrance: z.string().trim().max(80).nullable().optional(),
   floor: z.string().trim().max(80).nullable().optional(), notes: z.string().trim().max(5000).nullable().optional(),
   isActive: z.boolean().optional()
 });
+function decodeObjectAttachment(dataBase64: string, mimeType: string): Buffer | null {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64)) return null;
+  const data = Buffer.from(dataBase64, "base64");
+  if (data.length === 0 || data.length > 1_048_576) return null;
+  const signatures: Record<string, (file: Buffer) => boolean> = {
+    "image/png": (file) => file.length >= 8 && file.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10])),
+    "image/jpeg": (file) => file.length >= 3 && file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff,
+    "image/webp": (file) => file.length >= 12 && file.toString("ascii", 0, 4) === "RIFF" && file.toString("ascii", 8, 12) === "WEBP",
+    "application/pdf": (file) => file.length >= 5 && file.toString("ascii", 0, 5) === "%PDF-"
+  };
+  return signatures[mimeType]?.(data) ? data : null;
+}
 async function writeAudit(actorId: string, action: string, entityType: string, entityId: string, details: object = {}) {
   await pool.query("INSERT INTO audit_log(actor_user_id,action,entity_type,entity_id,details) VALUES($1,$2,$3,$4,$5)", [actorId,action,entityType,entityId,JSON.stringify(details)]);
 }
@@ -125,6 +142,54 @@ export async function registerClientObjectRoutes(app: FastifyInstance): Promise<
       `SELECT o.id,o.client_id AS "clientId",c.name AS "clientName",o.name,o.address,o.entrance,o.floor,o.notes,o.is_active AS "isActive",o.created_at AS "createdAt"
          FROM service_objects o JOIN clients c ON c.id=o.client_id WHERE o.id=$1`,[params.data.id]);
     if(!result.rowCount)return reply.code(404).send({error:"object_not_found"}); return {object:result.rows[0]};
+  });
+  app.get("/api/objects/:id/attachments", access, async (request, reply) => {
+    const params = idSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "invalid_id" });
+    const object = await pool.query("SELECT 1 FROM service_objects WHERE id=$1", [params.data.id]);
+    if (!object.rowCount) return reply.code(404).send({ error: "object_not_found" });
+    const result = await pool.query(
+      `SELECT a.id,a.file_name AS "fileName",a.mime_type AS "mimeType",a.file_size AS "fileSize",
+              a.created_at AS "createdAt",u.first_name||' '||u.last_name AS "uploadedBy"
+         FROM object_attachments a LEFT JOIN users u ON u.id=a.uploaded_by
+        WHERE a.object_id=$1 ORDER BY a.created_at DESC`,
+      [params.data.id]
+    );
+    return { attachments: result.rows };
+  });
+  app.post("/api/objects/:id/attachments", access, async (request, reply) => {
+    const params = idSchema.safeParse(request.params);
+    const parsed = objectAttachmentSchema.safeParse(request.body);
+    if (!params.success || !parsed.success) return reply.code(400).send({ error: "invalid_input" });
+    const object = await pool.query("SELECT 1 FROM service_objects WHERE id=$1 AND is_active=true", [params.data.id]);
+    if (!object.rowCount) return reply.code(404).send({ error: "object_not_found" });
+    const data = decodeObjectAttachment(parsed.data.dataBase64, parsed.data.mimeType);
+    if (!data) return reply.code(400).send({ error: "file_type_or_size_invalid" });
+    const fileName = parsed.data.fileName.replace(/[\r\n"]/g, "_");
+    const result = await pool.query(
+      `INSERT INTO object_attachments(object_id,uploaded_by,file_name,mime_type,file_size,file_data)
+       VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id,file_name AS "fileName",mime_type AS "mimeType",file_size AS "fileSize",created_at AS "createdAt"`,
+      [params.data.id, actorOf(request).id, fileName, parsed.data.mimeType, data.length, data]
+    );
+    await writeAudit(actorOf(request).id, "object.attachment_uploaded", "object", params.data.id, { attachmentId: result.rows[0].id, fileName });
+    return reply.code(201).send({ attachment: result.rows[0] });
+  });
+  app.get("/api/object-attachments/:id", access, async (request, reply) => {
+    const params = idSchema.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "invalid_id" });
+    const result = await pool.query(
+      "SELECT file_name,mime_type,file_data FROM object_attachments WHERE id=$1",
+      [params.data.id]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "attachment_not_found" });
+    const file = result.rows[0] as { file_name: string; mime_type: string; file_data: Buffer };
+    const safeName = file.file_name.replace(/[\r\n"]/g, "_");
+    return reply
+      .header("content-disposition", `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(safeName)}`)
+      .header("x-content-type-options", "nosniff")
+      .type(file.mime_type)
+      .send(file.file_data);
   });
   app.patch("/api/objects/:id",access,async(request,reply)=>{
     const params=idSchema.safeParse(request.params); const parsed=objectUpdateSchema.safeParse(request.body);

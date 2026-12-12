@@ -5,7 +5,10 @@ test("first-run administrator can secure the account and create a staff invitati
 
   await page.locator("#username").fill("admin");
   await page.locator("#password").fill("admin");
+  const loginResponsePromise = page.waitForResponse((response) => response.url().endsWith("/api/auth/login") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Войти" }).click();
+  const loginResponse = await loginResponsePromise;
+  const csrfToken = (await loginResponse.json()).csrfToken as string;
 
   await expect(page.getByRole("heading", { name: "Создайте свой пароль" })).toBeVisible();
   await page.locator("#current-password").fill("admin");
@@ -36,5 +39,29 @@ test("first-run administrator can secure the account and create a staff invitati
   await expect(page.getByRole("heading", { name: "Заявки", exact: true })).toBeVisible();
   await mobileNav.getByRole("button", { name: "Настройки" }).click();
   await expect(page.getByRole("heading", { name: "Настройки системы" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const clientResponse = await page.request.post("http://127.0.0.1/api/clients", {
+    headers: { "x-csrf-token": csrfToken },
+    data: { type: "organization", name: "E2E Service Client" }
+  });
+  expect(clientResponse.ok()).toBeTruthy();
+  const clientId = (await clientResponse.json()).client.id as string;
+  const objectResponse = await page.request.post("http://127.0.0.1/api/objects", {
+    headers: { "x-csrf-token": csrfToken },
+    data: { clientId, name: "E2E Office", address: "Test Avenue 10" }
+  });
+  expect(objectResponse.ok()).toBeTruthy();
+
+  await page.getByRole("button", { name: "Объекты", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Объекты", exact: true })).toBeVisible();
+  const objectCard = page.locator(".object-card").filter({ hasText: "E2E Office" });
+  await objectCard.getByRole("button", { name: "Документы" }).click();
+  await objectCard.locator('input[type="file"]').setInputFiles({
+    name: "object-plan.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF")
+  });
+  await expect(objectCard.getByRole("link", { name: "object-plan.pdf", exact: true })).toBeVisible();
 
 });
