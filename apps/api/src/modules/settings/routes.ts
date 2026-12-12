@@ -70,6 +70,7 @@ export async function registerSettingsRoutes(app:FastifyInstance){
   if(previous.domain!==brand.domain){
    try{await applyDomain(brand.domain);}
    catch{
+    await applyDomain(previous.domain).catch(()=>undefined);
     await pool.query("UPDATE system_settings SET value=$1,updated_at=now() WHERE key='brand'",[JSON.stringify(previous)]);
     return reply.code(503).send({error:"proxy_unavailable"});
    }
