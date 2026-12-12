@@ -40,7 +40,7 @@ Verified in GitHub Actions:
 - Database backup and restore, including a marker check proving that post-backup changes are removed.
 - Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
 - In-place update rehearsal on both Ubuntu versions, including a non-empty pre-update database backup and post-update health checks.
-- Debian 12 and 13 installer smoke tests in matching Debian userspace containers, using the CI runner Docker daemon; application readiness and persisted external ports verified.
+- Debian 12 and 13 clean-install/update rehearsals with systemd running as PID 1, a real enabled/active backup timer, an executed backup service, pre-update backup verification, and application health checks. The application stack uses the CI runner Docker socket.
 
 ## Remaining release gate
 
