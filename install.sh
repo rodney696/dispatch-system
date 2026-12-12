@@ -45,6 +45,19 @@ if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" ]]; then
 fi
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
+  log "Создание резервной копии перед обновлением"
+  if docker compose -f "$INSTALL_DIR/docker-compose.yml" ps --status running --services 2>/dev/null | grep -qx db; then
+    BACKUP_DIR="/var/backups/dispatch-system"
+    install -d -m 0700 "$BACKUP_DIR"
+    BACKUP_FILE="$BACKUP_DIR/pre-update-$(date -u +%Y%m%dT%H%M%SZ).dump"
+    if ! (cd "$INSTALL_DIR" && docker compose exec -T db pg_dump -U dispatch -d dispatch -Fc > "$BACKUP_FILE"); then
+      rm -f "$BACKUP_FILE"
+      fail "Не удалось создать резервную копию базы. Обновление остановлено, текущая версия не изменена."
+    fi
+    test -s "$BACKUP_FILE" || fail "Резервная копия получилась пустой. Обновление остановлено."
+    chmod 600 "$BACKUP_FILE"
+    log "Резервная копия сохранена: $BACKUP_FILE"
+  fi
   log "Обновление исходного кода"
   git -C "$INSTALL_DIR" fetch origin main
   git -C "$INSTALL_DIR" checkout main
