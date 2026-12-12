@@ -16,10 +16,10 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.get("/api/dashboard/summary",signedIn,async(req)=>{
   const a=actor(req),employee=a.role==="employee";
   const [counts,recent,team,clients,objects]=await Promise.all([
-   pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE ($1::boolean=false OR assigned_to=$2 OR (status='new' AND assigned_to IS NULL)) GROUP BY status`,[employee,a.id]),
+   pool.query(`SELECT status,count(*)::int AS count FROM tickets WHERE deleted_at IS NULL AND ($1::boolean=false OR assigned_to=$2 OR (status='new' AND assigned_to IS NULL)) GROUP BY status`,[employee,a.id]),
    pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",c.name AS "clientName",o.name AS "objectName",t.status,t.priority,t.created_at AS "createdAt",u.first_name||' '||u.last_name AS "assigneeName"
     FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
-    WHERE ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))
+    WHERE t.deleted_at IS NULL AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))
     ORDER BY CASE WHEN t.status IN ('new','accepted','in_progress','waiting_equipment') THEN 0 ELSE 1 END,t.updated_at DESC LIMIT 8`,[employee,a.id]),
    employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM users WHERE role='employee' AND is_active=true"),
    employee?Promise.resolve({rows:[{count:null}]}):pool.query("SELECT count(*)::int AS count FROM clients WHERE is_active=true"),
@@ -35,7 +35,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const a=actor(req);const mine=q.data.scope==="mine"||a.role==="employee";
   const result=await pool.query(`SELECT t.id,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.source,t.priority,t.status,t.description,t.dispatcher_comment AS "dispatcherComment",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.created_at AS "createdAt",t.updated_at AS "updatedAt"
    FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to
-   WHERE (($5='free' AND t.status='new' AND t.assigned_to IS NULL)
+   WHERE t.deleted_at IS NULL AND (($5='free' AND t.status='new' AND t.assigned_to IS NULL)
       OR ($5='mine' AND t.assigned_to=$2)
       OR ($5='all' AND ($1::boolean=false OR t.assigned_to=$2 OR (t.status='new' AND t.assigned_to IS NULL))))
    AND ($3::text IS NULL OR t.status=$3) AND ($4='' OR t.description ILIKE '%'||$4||'%' OR c.name ILIKE '%'||$4||'%' OR o.name ILIKE '%'||$4||'%' OR t.ticket_number::text ILIKE '%'||$4||'%')
@@ -58,7 +58,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.get("/api/tickets/:id",signedIn,async(req,reply)=>{
   const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});
   const a=actor(req);
-  const result=await pool.query(`SELECT t.*,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.dispatcher_comment AS "dispatcherComment",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.created_at AS "createdAt",t.updated_at AS "updatedAt" FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.id=$1`,[p.data.id]);
+  const result=await pool.query(`SELECT t.*,t.ticket_number AS "ticketNumber",t.client_id AS "clientId",c.name AS "clientName",t.object_id AS "objectId",o.name AS "objectName",o.address,t.dispatcher_comment AS "dispatcherComment",t.equipment_required AS "equipmentRequired",t.equipment_received AS "equipmentReceived",t.assigned_to AS "assignedTo",u.first_name||' '||u.last_name AS "assigneeName",t.created_at AS "createdAt",t.updated_at AS "updatedAt" FROM tickets t JOIN clients c ON c.id=t.client_id JOIN service_objects o ON o.id=t.object_id LEFT JOIN users u ON u.id=t.assigned_to WHERE t.id=$1 AND t.deleted_at IS NULL`,[p.data.id]);
   if(!result.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   const ticket=result.rows[0];if(a.role==="employee"&&ticket.assignedTo!==a.id&&ticket.status!=="new"){const pending=await pool.query("SELECT 1 FROM ticket_transfer_requests WHERE ticket_id=$1 AND to_user_id=$2 AND status='pending'",[p.data.id,a.id]);if(!pending.rowCount)return reply.code(403).send({error:"forbidden"});}
   const [comments,events,attachments]=await Promise.all([
@@ -70,7 +70,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  });
  app.post("/api/tickets/:id/claim",{preHandler:requireRoles("employee")},async(req,reply)=>{
   const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});const a=actor(req);
-  const r=await pool.query("UPDATE tickets SET assigned_to=$1,status='accepted',updated_at=now() WHERE id=$2 AND status='new' AND assigned_to IS NULL RETURNING ticket_number AS number,status,created_by", [a.id,p.data.id]);
+  const r=await pool.query("UPDATE tickets SET assigned_to=$1,status='accepted',updated_at=now() WHERE id=$2 AND deleted_at IS NULL AND status='new' AND assigned_to IS NULL RETURNING ticket_number AS number,status,created_by", [a.id,p.data.id]);
   if(!r.rowCount)return reply.code(409).send({error:"ticket_no_longer_available"});
   await history(p.data.id,a.id,"claimed","new","accepted");await notify(r.rows[0].created_by,p.data.id,"ticket_claimed",`Заявка №${r.rows[0].number} принята`);
   return {status:"accepted"};
@@ -78,7 +78,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.post("/api/tickets/:id/status",signedIn,async(req,reply)=>{
   const p=id.safeParse(req.params),body=z.object({status:z.enum(["in_progress","waiting_equipment","completed","cancelled"]),equipmentReceived:z.boolean().optional(),result:z.string().max(10000).optional()}).safeParse(req.body);
   if(!p.success||!body.success)return reply.code(400).send({error:"invalid_input"});const a=actor(req);
-  const current=await pool.query("SELECT status,assigned_to,created_by,equipment_required,equipment_received FROM tickets WHERE id=$1",[p.data.id]);if(!current.rowCount)return reply.code(404).send({error:"ticket_not_found"});
+  const current=await pool.query("SELECT status,assigned_to,created_by,equipment_required,equipment_received FROM tickets WHERE id=$1 AND deleted_at IS NULL",[p.data.id]);if(!current.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   const t=current.rows[0];if(a.role==="employee"&&t.assigned_to!==a.id)return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="cancelled"&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
   if(body.data.status==="waiting_equipment"&&a.role==="employee"&&body.data.equipmentReceived!==undefined)return reply.code(403).send({error:"forbidden"});
@@ -89,7 +89,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const received=body.data.equipmentReceived;
   if(received!==undefined&&!["admin","manager","dispatcher"].includes(a.role))return reply.code(403).send({error:"forbidden"});
   if(t.equipment_required&&body.data.status==="in_progress"&&!t.equipment_received&&received!==true&&t.status==="waiting_equipment")return reply.code(409).send({error:"equipment_not_received"});
-  const r=await pool.query(`UPDATE tickets SET status=$1,equipment_received=coalesce($2,equipment_received),result=coalesce($3,result),completed_at=CASE WHEN $1='completed' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN $1='cancelled' THEN now() ELSE cancelled_at END,updated_at=now() WHERE id=$4 AND status=$5 RETURNING status`,[body.data.status,received??null,body.data.result??null,p.data.id,t.status]);
+  const r=await pool.query(`UPDATE tickets SET status=$1,equipment_received=coalesce($2,equipment_received),result=coalesce($3,result),completed_at=CASE WHEN $1='completed' THEN now() ELSE completed_at END,cancelled_at=CASE WHEN $1='cancelled' THEN now() ELSE cancelled_at END,updated_at=now() WHERE id=$4 AND deleted_at IS NULL AND status=$5 RETURNING status`,[body.data.status,received??null,body.data.result??null,p.data.id,t.status]);
   if(!r.rowCount)return reply.code(409).send({error:"ticket_status_changed"});
   await history(p.data.id,a.id,"status_changed",t.status,body.data.status,{equipmentReceived:received??null});
   await notify(t.created_by,p.data.id,"ticket_status",`Заявка: ${statusLabels[body.data.status]}`);
@@ -98,7 +98,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.post("/api/tickets/:id/comments",signedIn,async(req,reply)=>{
   const p=id.safeParse(req.params),b=z.object({body:z.string().trim().min(1).max(5000),isInternal:z.boolean().default(false)}).safeParse(req.body);
   if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});const a=actor(req);
-  const t=await pool.query("SELECT assigned_to,status FROM tickets WHERE id=$1",[p.data.id]);if(!t.rowCount)return reply.code(404).send({error:"ticket_not_found"});
+  const t=await pool.query("SELECT assigned_to,status FROM tickets WHERE id=$1 AND deleted_at IS NULL",[p.data.id]);if(!t.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   if(a.role==="employee"&&(t.rows[0].assigned_to!==a.id||b.data.isInternal))return reply.code(403).send({error:"forbidden"});
   const r=await pool.query(`INSERT INTO ticket_comments(ticket_id,author_id,body,is_internal) VALUES($1,$2,$3,$4) RETURNING id,body,is_internal AS "isInternal",created_at AS "createdAt"`,[p.data.id,a.id,b.data.body,b.data.isInternal]);
   await history(p.data.id,a.id,"comment_added",null,null);return reply.code(201).send({comment:r.rows[0]});
@@ -107,7 +107,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.post("/api/tickets/:id/equipment",{preHandler:requireRoles("admin","manager","dispatcher")},async(req,reply)=>{
   const p=id.safeParse(req.params),b=z.object({received:z.boolean()}).safeParse(req.body);
   if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});
-  const r=await pool.query("UPDATE tickets SET equipment_received=$1,updated_at=now() WHERE id=$2 AND equipment_required=true RETURNING status,assigned_to,created_by,ticket_number",[b.data.received,p.data.id]);
+  const r=await pool.query("UPDATE tickets SET equipment_received=$1,updated_at=now() WHERE id=$2 AND deleted_at IS NULL AND equipment_required=true RETURNING status,assigned_to,created_by,ticket_number",[b.data.received,p.data.id]);
   if(!r.rowCount)return reply.code(404).send({error:"ticket_or_equipment_not_found"});
   await history(p.data.id,actor(req).id,"equipment_updated",null,null,{received:b.data.received});
   if(r.rows[0].assigned_to)await notify(r.rows[0].assigned_to,p.data.id,"equipment_updated",b.data.received?"Оборудование получено":"Получение оборудования отменено");
@@ -116,7 +116,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
  app.post("/api/tickets/:id/transfers",{preHandler:requireRoles("employee")},async(req,reply)=>{
   const p=id.safeParse(req.params),b=z.object({toUserId:z.string().uuid()}).safeParse(req.body);
   if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});
-  const a=actor(req);const ticket=await pool.query("SELECT status,assigned_to,ticket_number FROM tickets WHERE id=$1",[p.data.id]);
+  const a=actor(req);const ticket=await pool.query("SELECT status,assigned_to,ticket_number FROM tickets WHERE id=$1 AND deleted_at IS NULL",[p.data.id]);
   if(!ticket.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   if(ticket.rows[0].assigned_to!==a.id||!["accepted","in_progress","waiting_equipment"].includes(ticket.rows[0].status))return reply.code(403).send({error:"ticket_not_assigned"});
   const target=await pool.query("SELECT id FROM users WHERE id=$1 AND role='employee' AND is_active=true",[b.data.toUserId]);
@@ -141,7 +141,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
    const q=await client.query("SELECT id,ticket_id,from_user_id,to_user_id FROM ticket_transfer_requests WHERE id=$1 AND status='pending' FOR UPDATE",[p.data.id]);
    const tr=q.rows[0];if(!tr||tr.to_user_id!==a.id){await client.query("ROLLBACK");return reply.code(404).send({error:"transfer_not_found"});}
    if(b.data.accept){
-    const t=await client.query("UPDATE tickets SET assigned_to=$1,updated_at=now() WHERE id=$2 AND assigned_to=$3 AND status IN ('accepted','in_progress','waiting_equipment') RETURNING ticket_number,status",[a.id,tr.ticket_id,tr.from_user_id]);
+    const t=await client.query("UPDATE tickets SET assigned_to=$1,updated_at=now() WHERE id=$2 AND deleted_at IS NULL AND assigned_to=$3 AND status IN ('accepted','in_progress','waiting_equipment') RETURNING ticket_number,status",[a.id,tr.ticket_id,tr.from_user_id]);
     if(!t.rowCount){await client.query("ROLLBACK");return reply.code(409).send({error:"ticket_assignment_changed"});}
     await client.query("UPDATE ticket_transfer_requests SET status='accepted',responded_at=now() WHERE id=$1",[p.data.id]);
     await client.query("INSERT INTO ticket_history(ticket_id,actor_id,action,details) VALUES($1,$2,'transferred',$3)",[tr.ticket_id,a.id,JSON.stringify({fromUserId:tr.from_user_id,toUserId:a.id})]);
@@ -161,7 +161,7 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const p=id.safeParse(req.params),b=attachmentBody.safeParse(req.body);
   if(!p.success||!b.success)return reply.code(400).send({error:"invalid_attachment"});
   const a=actor(req);
-  const ticket=await pool.query("SELECT status,assigned_to FROM tickets WHERE id=$1",[p.data.id]);
+  const ticket=await pool.query("SELECT status,assigned_to FROM tickets WHERE id=$1 AND deleted_at IS NULL",[p.data.id]);
   if(!ticket.rowCount)return reply.code(404).send({error:"ticket_not_found"});
   if(a.role==="employee"&&ticket.rows[0].assigned_to!==a.id)return reply.code(403).send({error:"forbidden"});
   const encoded=b.data.dataBase64.replace(/\s/g,"");
