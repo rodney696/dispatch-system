@@ -37,7 +37,9 @@ jobs:
       - run: npm run build
       - run: npm test --workspace @dispatch/api
       - run: echo "POSTGRES_PASSWORD=ci-compose-password" > .env
+      - run: mkdir -p data/caddy && cp deploy/caddy/Caddyfile data/caddy/Caddyfile
       - run: docker compose config
+      - run: docker compose run --rm --no-deps caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile --validate
       - run: docker compose up -d --build
       - run: READY=0; for i in $(seq 1 60); do if curl -fsS http://127.0.0.1/health/ready; then READY=1; break; fi; sleep 3; done; test "$READY" = 1
       - run: curl -fsS http://127.0.0.1/ >/dev/null
