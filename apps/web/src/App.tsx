@@ -57,7 +57,7 @@ function UsersPage({csrfToken,user}:{csrfToken:string;user:User}){
 }
 
 export default function App(){
- const [theme,setTheme]=useState<"light"|"dark">("light"),[user,setUser]=useState<User|null>(null),[csrfToken,setCsrfToken]=useState(""),[loading,setLoading]=useState(true),[page,setPage]=useState<"dashboard"|"users">("dashboard");
+ const [theme,setTheme]=useState<"light"|"dark">("light"),[user,setUser]=useState<User|null>(null),[csrfToken,setCsrfToken]=useState(""),[loading,setLoading]=useState(true),[page,setPage]=useState<"dashboard"|"users"|"clients"|"objects">("dashboard");
  useEffect(()=>{if(window.location.pathname==="/activate")return; if(localStorage.getItem("dispatch-theme")==="dark")setTheme("dark");api<AuthResponse>("/api/auth/me").then(r=>{setUser(r.user);setCsrfToken(r.csrfToken);}).catch(()=>setUser(null)).finally(()=>setLoading(false));},[]);
  function changeTheme(){const next=theme==="light"?"dark":"light";setTheme(next);localStorage.setItem("dispatch-theme",next);}
  async function logout(){try{await api("/api/auth/logout",{method:"POST",headers:{"x-csrf-token":csrfToken}});}finally{setUser(null);setCsrfToken("");setPage("dashboard");}}
