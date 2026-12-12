@@ -36,13 +36,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test --workspace @dispatch/api
-      - run: echo "POSTGRES_PASSWORD=ci-compose-password" > .env\necho "HTTPS_PORT=18443" >> .env
+      - run: printf 'POSTGRES_PASSWORD=ci-compose-password\\nHTTP_PORT=18080\\nHTTPS_PORT=18443\\n' > .env\necho "HTTPS_PORT=18443" >> .env
       - run: mkdir -p data/caddy && cp deploy/caddy/Caddyfile data/caddy/Caddyfile
       - run: docker compose config
       - run: docker compose run --rm --no-deps caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile --validate
       - run: docker compose up -d --build
-      - run: READY=0; for i in $(seq 1 60); do if curl -fsS http://127.0.0.1/health/ready; then READY=1; break; fi; sleep 3; done; test "$READY" = 1
-      - run: curl -fsS http://127.0.0.1/ >/dev/null
+      - run: READY=0; for i in $(seq 1 60); do if curl -fsS http://127.0.0.1:18080/health/ready; then READY=1; break; fi; sleep 3; done; test "$READY" = 1
+      - run: curl -fsS http://127.0.0.1:18080/ >/dev/null
       - run: npm install --no-save --no-package-lock @playwright/test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
@@ -58,7 +58,7 @@ jobs:
           test "$RESTORE_MARKER" = "0"
           READY=0
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1/health/ready >/dev/null; then READY=1; break; fi
+            if curl -fsS http://127.0.0.1:18080/health/ready >/dev/null; then READY=1; break; fi
             sleep 2
           done
           test "$READY" = 1
