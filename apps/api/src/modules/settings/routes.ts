@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { pool } from "../../infrastructure/database.js";
 import { requireRoles } from "../auth/routes.js";
