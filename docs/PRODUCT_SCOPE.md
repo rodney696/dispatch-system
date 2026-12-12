@@ -4,6 +4,7 @@
 
 - Administrator, manager, dispatcher, and employee roles with server-side authorization.
 - Combined employee and account administration.
+- Self-service personal profile for all roles: update name and phone, view login, and change own password with other sessions revoked.
 - Customers (organizations and individuals), service objects, contacts, and object attachments.
 - Dispatch tickets with immutable event history, comments, attachments, and notifications.
 - Employee self-claim of unassigned tickets using an atomic server-side operation.
@@ -33,9 +34,9 @@ No warehouse, finance, customer portal, payroll, or broad analytics in the first
 Verified in GitHub Actions:
 
 - TypeScript checks and production builds.
-- API integration tests for initial login, role permissions, clients, objects, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, concurrent claims, concurrent status changes, and unique pending handovers.
+- API integration tests for initial login, role permissions, administrator and employee self-service profiles, CSRF enforcement, rejection of role changes through profile updates, clients, objects, object documents, ticket creation, atomic employee claim, equipment receipt, employee-to-employee transfer, ticket completion, concurrent claims, concurrent status changes, and unique pending handovers.
 - Playwright Chromium first-run flow: `admin/admin`, mandatory password change, ticket navigation, and staff invitation creation.
-- Playwright phone-sized viewport check at 390px: mobile navigation between Tickets and Settings.
+- Playwright phone-sized viewport check at 390px: mobile navigation between Tickets, Settings, and the personal profile; profile edit form submission.
 - Docker Compose startup, API readiness, web entry point, and Caddy configuration validation.
 - Database backup and restore, including a marker check proving that post-backup changes are removed.
 - Clean one-command installation and daily backup timer on Ubuntu 22.04 and 24.04.
