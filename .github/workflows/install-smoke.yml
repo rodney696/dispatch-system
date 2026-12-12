@@ -125,16 +125,7 @@ jobs:
               printf "#!/bin/sh\nexit 101\n" > /usr/sbin/policy-rc.d
               chmod +x /usr/sbin/policy-rc.d
               mkdir -p /etc/systemd/system
-              cat > /etc/systemd/system/docker.service <<'"'"'DOCKER_UNIT'"'"'
-              [Unit]
-              Description=Use the GitHub runner Docker daemon socket
-              [Service]
-              Type=oneshot
-              ExecStart=/bin/true
-              RemainAfterExit=yes
-              [Install]
-              WantedBy=multi-user.target
-              DOCKER_UNIT
+              printf "%s\\n" "[Unit]" "Description=Use the GitHub runner Docker daemon socket" "[Service]" "Type=oneshot" "ExecStart=/bin/true" "RemainAfterExit=yes" "[Install]" "WantedBy=multi-user.target" > /etc/systemd/system/docker.service
               exec /sbin/init
             '
           for i in $(seq 1 30); do
