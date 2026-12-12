@@ -83,6 +83,53 @@ export async function registerTicketRoutes(app:FastifyInstance){
   const r=await pool.query(`INSERT INTO ticket_comments(ticket_id,author_id,body,is_internal) VALUES($1,$2,$3,$4) RETURNING id,body,is_internal AS "isInternal",created_at AS "createdAt"`,[p.data.id,a.id,b.data.body,b.data.isInternal]);
   await history(p.data.id,a.id,"comment_added",null,null);return reply.code(201).send({comment:r.rows[0]});
  });
+
+ app.post("/api/tickets/:id/equipment",{preHandler:requireRoles("admin","manager","dispatcher")},async(req,reply)=>{
+  const p=id.safeParse(req.params),b=z.object({received:z.boolean()}).safeParse(req.body);
+  if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});
+  const r=await pool.query("UPDATE tickets SET equipment_received=$1,updated_at=now() WHERE id=$2 AND equipment_required=true RETURNING status,assigned_to,created_by,ticket_number",[b.data.received,p.data.id]);
+  if(!r.rowCount)return reply.code(404).send({error:"ticket_or_equipment_not_found"});
+  await history(p.data.id,actor(req).id,"equipment_updated",null,null,{received:b.data.received});
+  if(r.rows[0].assigned_to)await notify(r.rows[0].assigned_to,p.data.id,"equipment_updated",b.data.received?"Оборудование получено":"Получение оборудования отменено");
+  return {equipmentReceived:b.data.received};
+ });
+ app.post("/api/tickets/:id/transfers",{preHandler:requireRoles("employee")},async(req,reply)=>{
+  const p=id.safeParse(req.params),b=z.object({toUserId:z.string().uuid()}).safeParse(req.body);
+  if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});
+  const a=actor(req);const ticket=await pool.query("SELECT status,assigned_to,ticket_number FROM tickets WHERE id=$1",[p.data.id]);
+  if(!ticket.rowCount)return reply.code(404).send({error:"ticket_not_found"});
+  if(ticket.rows[0].assigned_to!==a.id||!["accepted","in_progress","waiting_equipment"].includes(ticket.rows[0].status))return reply.code(403).send({error:"ticket_not_assigned"});
+  const target=await pool.query("SELECT id FROM users WHERE id=$1 AND role='employee' AND is_active=true",[b.data.toUserId]);
+  if(!target.rowCount||b.data.toUserId===a.id)return reply.code(400).send({error:"invalid_transfer_target"});
+  try{
+   const r=await pool.query("INSERT INTO ticket_transfer_requests(ticket_id,from_user_id,to_user_id) VALUES($1,$2,$3) RETURNING id",[p.data.id,a.id,b.data.toUserId]);
+   await notify(b.data.toUserId,p.data.id,"transfer_request",`Передача заявки №${ticket.rows[0].ticket_number}`,"Коллега предлагает принять эту заявку.");
+   return reply.code(201).send({transferId:r.rows[0].id});
+  }catch(error){if((error as {code?:string}).code==="23505")return reply.code(409).send({error:"transfer_already_pending"});throw error;}
+ });
+ app.get("/api/tickets/:id/transfers",signedIn,async(req,reply)=>{
+  const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});
+  const a=actor(req);const r=await pool.query(`SELECT tr.id,tr.from_user_id AS "fromUserId",tr.to_user_id AS "toUserId",tr.status,tr.created_at AS "createdAt",u.first_name||' '||u.last_name AS "fromName",v.first_name||' '||v.last_name AS "toName" FROM ticket_transfer_requests tr JOIN users u ON u.id=tr.from_user_id JOIN users v ON v.id=tr.to_user_id WHERE tr.ticket_id=$1 AND (tr.from_user_id=$2 OR tr.to_user_id=$2) ORDER BY tr.created_at DESC`,[p.data.id,a.id]);
+  return {transfers:r.rows};
+ });
+ app.post("/api/transfers/:id/respond",{preHandler:requireRoles("employee")},async(req,reply)=>{
+  const p=id.safeParse(req.params),b=z.object({accept:z.boolean()}).safeParse(req.body);
+  if(!p.success||!b.success)return reply.code(400).send({error:"invalid_input"});
+  const a=actor(req);const client=await pool.connect();
+  try{
+   await client.query("BEGIN");
+   const q=await client.query("SELECT id,ticket_id,from_user_id,to_user_id FROM ticket_transfer_requests WHERE id=$1 AND status='pending' FOR UPDATE",[p.data.id]);
+   const tr=q.rows[0];if(!tr||tr.to_user_id!==a.id){await client.query("ROLLBACK");return reply.code(404).send({error:"transfer_not_found"});}
+   if(b.data.accept){
+    const t=await client.query("UPDATE tickets SET assigned_to=$1,updated_at=now() WHERE id=$2 AND assigned_to=$3 AND status IN ('accepted','in_progress','waiting_equipment') RETURNING ticket_number,status",[a.id,tr.ticket_id,tr.from_user_id]);
+    if(!t.rowCount){await client.query("ROLLBACK");return reply.code(409).send({error:"ticket_assignment_changed"});}
+    await client.query("UPDATE ticket_transfer_requests SET status='accepted',responded_at=now() WHERE id=$1",[p.data.id]);
+    await client.query("INSERT INTO ticket_history(ticket_id,actor_id,action,details) VALUES($1,$2,'transferred',$3)",[tr.ticket_id,a.id,JSON.stringify({fromUserId:tr.from_user_id,toUserId:a.id})]);
+    await client.query("INSERT INTO notifications(user_id,ticket_id,kind,title) VALUES($1,$2,'transfer_accepted',$3)",[tr.from_user_id,tr.ticket_id,`Заявка №${t.rows[0].ticket_number} передана коллеге`]);
+   }else{await client.query("UPDATE ticket_transfer_requests SET status='rejected',responded_at=now() WHERE id=$1",[p.data.id]);await client.query("INSERT INTO notifications(user_id,ticket_id,kind,title) VALUES($1,$2,'transfer_rejected','Коллега отклонил передачу заявки')",[tr.from_user_id,tr.ticket_id]);}
+   await client.query("COMMIT");return {status:b.data.accept?"accepted":"rejected"};
+  }catch(error){await client.query("ROLLBACK");throw error;}finally{client.release();}
+ });
  app.get("/api/notifications",signedIn,async(req)=>{const a=actor(req);const r=await pool.query("SELECT id,ticket_id AS \"ticketId\",kind,title,body,read_at AS \"readAt\",created_at AS \"createdAt\" FROM notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50",[a.id]);return {notifications:r.rows};});
  app.post("/api/notifications/:id/read",signedIn,async(req,reply)=>{const p=id.safeParse(req.params);if(!p.success)return reply.code(400).send({error:"invalid_id"});const r=await pool.query("UPDATE notifications SET read_at=now() WHERE id=$1 AND user_id=$2 RETURNING id",[p.data.id,actor(req).id]);if(!r.rowCount)return reply.code(404).send({error:"notification_not_found"});return {ok:true};});
 }
