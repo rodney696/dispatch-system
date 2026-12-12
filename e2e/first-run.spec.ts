@@ -37,4 +37,18 @@ test("first-run administrator can secure the account and create a staff invitati
   await mobileNav.getByRole("button", { name: "Настройки" }).click();
   await expect(page.getByRole("heading", { name: "Настройки системы" })).toBeVisible();
 
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const domain = page.getByLabel("Домен сайта");
+  await domain.fill("example.invalid");
+  await page.getByRole("button", { name: "Сохранить настройки" }).click();
+  await expect(page.getByText("Настройки сохранены.")).toBeVisible();
+  await domain.fill("");
+  await page.getByRole("button", { name: "Сохранить настройки" }).click();
+  await expect(page.getByText("Настройки сохранены.")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Выйти" }).last().click();
+  await expect(page.locator("#username")).toBeVisible();
+
+
 });
