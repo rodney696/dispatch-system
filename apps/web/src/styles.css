@@ -108,3 +108,8 @@
 .transfer-box .search-select{margin:7px 0}
 .dark .search-select-menu{box-shadow:0 12px 30px rgba(0,0,0,.35)}
 @media(max-width:620px){.ticket-filter-row>.search-select{width:100%;min-width:0;flex:1 1 100%}.search-select-menu{max-height:55vh}}
+
+.profile-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.profile-settings-grid .settings-card{min-width:0}
+.profile-settings-grid .settings-card .primary-button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+@media(max-width:850px){.profile-settings-grid{grid-template-columns:1fr}}
