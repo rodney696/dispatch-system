@@ -99,6 +99,12 @@ done
   fail "Система не прошла проверку готовности. Смотрите журналы выше."
 }
 
+log "Настройка ежедневного резервного копирования"
+install -m 0644 "$INSTALL_DIR/deploy/systemd/dispatch-backup.service" /etc/systemd/system/dispatch-backup.service
+install -m 0644 "$INSTALL_DIR/deploy/systemd/dispatch-backup.timer" /etc/systemd/system/dispatch-backup.timer
+systemctl daemon-reload
+systemctl enable --now dispatch-backup.timer
+
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null || true
   ufw allow 443/tcp >/dev/null || true
