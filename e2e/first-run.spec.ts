@@ -72,7 +72,7 @@ test("first-run administrator can secure the account and create a staff invitati
   expect(responsibleResponse.ok()).toBeTruthy();
   const contactsResponse = await page.request.get(`http://127.0.0.1:18080/api/objects/${objectId}/contacts`);
   expect(contactsResponse.ok()).toBeTruthy();
-  const contacts = (await contactsResponse.json()).contacts as Array<{ fullName: string; isPrimary: boolean }>;
+  const contacts = (await contactsResponse.json()).contacts as Array<{ id: string; fullName: string; isPrimary: boolean }>;
   expect(contacts).toHaveLength(1);
   expect(contacts[0]).toMatchObject({ fullName: "Иванов Иван Иванович", isPrimary: true });
 
@@ -80,6 +80,36 @@ test("first-run administrator can secure the account and create a staff invitati
   await page.locator(".directory-row").filter({ hasText: "E2E Service Client" }).click();
   await expect(page.getByText("Объекты клиента")).toBeVisible();
   await expect(page.getByText("Иванов Иван Иванович")).toBeVisible();
+
+  const ticketCreateResponse = await page.request.post("http://127.0.0.1:18080/api/tickets", {
+    headers: { "x-csrf-token": csrfToken },
+    data: {
+      clientId,
+      objectId,
+      responsibleContactId: contacts[0].id,
+      source: "phone",
+      priority: "normal",
+      description: "Проверка ответственного в заявке"
+    }
+  });
+  expect(ticketCreateResponse.ok()).toBeTruthy();
+  const ticketId = (await ticketCreateResponse.json()).ticket.id as string;
+  const ticketDetailResponse = await page.request.get(`http://127.0.0.1:18080/api/tickets/${ticketId}`);
+  expect(ticketDetailResponse.ok()).toBeTruthy();
+  const ticketDetail = (await ticketDetailResponse.json()).ticket;
+  expect(ticketDetail).toMatchObject({
+    responsibleContactName: "Иванов Иван Иванович",
+    responsibleContactPosition: "Главный инженер",
+    responsibleContactPhone: "+7 900 000-00-01"
+  });
+  const ticketListResponse = await page.request.get("http://127.0.0.1:18080/api/tickets?scope=all");
+  expect(ticketListResponse.ok()).toBeTruthy();
+  const listedTicket = (await ticketListResponse.json()).tickets.find((ticket: { id: string }) => ticket.id === ticketId);
+  expect(listedTicket.responsibleContactName).toBe("Иванов Иван Иванович");
+
+  await page.getByRole("button", { name: "Заявки", exact: true }).click();
+  const responsibleTicketRow = page.locator(".ticket-row").filter({ hasText: "Проверка ответственного в заявке" });
+  await expect(responsibleTicketRow.getByText("Иванов Иван Иванович")).toBeVisible();
 
   await page.getByRole("button", { name: "Объекты", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Объекты", exact: true })).toBeVisible();
