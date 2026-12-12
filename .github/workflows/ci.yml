@@ -36,7 +36,13 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test --workspace @dispatch/api
-      - run: printf 'POSTGRES_PASSWORD=ci-compose-password\\nHTTP_PORT=18080\\nHTTPS_PORT=18443\\n' > .env\necho "HTTPS_PORT=18443" >> .env
+      - name: Configure isolated CI ports
+        run: |
+          cat > .env <<'ENV'
+          POSTGRES_PASSWORD=ci-compose-password
+          HTTP_PORT=18080
+          HTTPS_PORT=18443
+          ENV
       - run: mkdir -p data/caddy && cp deploy/caddy/Caddyfile data/caddy/Caddyfile
       - run: docker compose config
       - run: docker compose run --rm --no-deps caddy caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile --validate
