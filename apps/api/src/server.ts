@@ -8,6 +8,8 @@ import { registerUserRoutes } from "./modules/users/routes.js";
 import { registerClientObjectRoutes } from "./modules/clients/routes.js";
 import { registerTicketRoutes } from "./modules/tickets/routes.js";
 import { registerSettingsRoutes } from "./modules/settings/routes.js";
+import { registerTrashRoutes } from "./modules/trash/routes.js";
+import { startRetentionMaintenance } from "./infrastructure/retention.js";
 
 const app = Fastify({
   logger: true,
@@ -38,6 +40,8 @@ await registerUserRoutes(app);
 await registerClientObjectRoutes(app);
 await registerTicketRoutes(app);
 await registerSettingsRoutes(app);
+await registerTrashRoutes(app);
+startRetentionMaintenance(app.log);
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "0.0.0.0";
